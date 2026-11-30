@@ -94,10 +94,12 @@ jobs:
 
       - name: Install production browser test runtime
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx
           npx playwright install --with-deps chromium
 
       - name: Test the account offboarding flow
-        run: npm run test:e2e -- --project=chromium e2e/admin-users.spec.ts
+        run: npx playwright test --config=playwright.production.config.ts
 
       - name: Upload production browser test traces
         if: ${{ failure() }}
