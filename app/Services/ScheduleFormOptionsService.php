@@ -33,7 +33,7 @@ class ScheduleFormOptionsService
     private const int WINDOW_MONTHS_AHEAD = 18;
 
     /**
-     * Visible-worker options for form pickers; already-selected hidden users
+     * Active, visible-worker options; already-selected hidden or inactive users
      * stay listed so editing an existing record doesn't drop them.
      *
      * @param  Collection<int, int>  $selectedUserIds
@@ -44,6 +44,7 @@ class ScheduleFormOptionsService
         return User::query()
             ->where(fn (Builder $query) => $query
                 ->visibleToWorkers()
+                ->active()
                 ->when($selectedUserIds->isNotEmpty(), fn (Builder $query) => $query->orWhereIn('id', $selectedUserIds))
             )
             ->orderBy('name')

@@ -92,7 +92,7 @@ class CleaningDutyRuleController extends Controller
 
         return Inertia::render('cleaning-duty-rules/form', [
             'rule' => $this->rulePayload(collect([$cleaningDutyRule]))->first(),
-            ...$this->formOptions(),
+            ...$this->formOptions($cleaningDutyRule->assignedUsers->modelKeys()),
         ]);
     }
 
@@ -151,12 +151,16 @@ class CleaningDutyRuleController extends Controller
     }
 
     /**
+     * @param  list<int>  $selectedUserIds
      * @return array<string, mixed>
      */
-    private function formOptions(): array
+    private function formOptions(array $selectedUserIds = []): array
     {
         return [
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => User::query()->active()
+                ->orWhereKey($selectedUserIds)
+                ->orderBy('name')
+                ->get(['id', 'name', 'email']),
             'weekdayOptions' => collect(CleaningDutyRule::WEEKDAY_LABELS)
                 ->map(fn (string $label, int $value): array => [
                     'value' => $value,

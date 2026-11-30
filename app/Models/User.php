@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\UserRole;
+use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -12,9 +13,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -22,13 +26,18 @@ use Override;
 
 /**
  * @property UserRole $role
+ * @property CarbonImmutable|null $deactivated_at
+ * @property int $auth_version
  */
 #[Fillable(['name', 'login_id', 'email', 'password'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'auth_version'])]
 class User extends Authenticatable implements PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    #[Override]
+    protected $attributes = ['auth_version' => 0];
 
     /**
      * Get the attributes that should be cast.
@@ -44,7 +53,14 @@ class User extends Authenticatable implements PasskeyUser
             'role' => UserRole::class,
             'is_hidden_from_workers' => 'boolean',
             'two_factor_confirmed_at' => 'datetime',
+            'deactivated_at' => 'datetime',
+            'auth_version' => 'integer',
         ];
+    }
+
+    public function isActive(): bool
+    {
+        return $this->deactivated_at === null;
     }
 
     public function isAdmin(): bool
@@ -54,7 +70,7 @@ class User extends Authenticatable implements PasskeyUser
 
     public function canManageUsers(): bool
     {
-        return $this->isAdmin();
+        return $this->isActive() && $this->isAdmin();
     }
 
     public function canManageStocks(): bool
@@ -75,6 +91,24 @@ class User extends Authenticatable implements PasskeyUser
     public function canViewAuditLogs(): bool
     {
         return $this->isAdmin();
+    }
+
+    /** @param Builder<User> $query */
+    #[Scope]
+    protected function active(Builder $query): void
+    {
+        $query->whereNull('deactivated_at');
+    }
+
+    /** @param list<int> $existingUserIds */
+    public static function assignableIdRule(array $existingUserIds = []): Exists
+    {
+        return Rule::exists(self::class, 'id')
+            ->where(fn (QueryBuilder $query) => $query->where(
+                fn (QueryBuilder $query) => $query
+                    ->whereNull('deactivated_at')
+                    ->orWhereIn('id', $existingUserIds)
+            ));
     }
 
     /**
@@ -105,7 +139,7 @@ class User extends Authenticatable implements PasskeyUser
      */
     public static function assignableReceptionHandlerConstraint(mixed $query): mixed
     {
-        return $query->where('is_hidden_from_workers', false);
+        return $query->where('is_hidden_from_workers', false)->whereNull('deactivated_at');
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Domain\Reception\Enums\ReceptionCaseStatus;
 use App\Http\Requests\Concerns\ValidatesAssignedUserScheduleTiming;
 use App\Http\Requests\Concerns\ValidatesScheduleNumber;
 use App\Models\ReceptionCase;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -65,7 +66,7 @@ class StoreBusinessScheduleRequest extends FormRequest
             'content' => ['required', 'string'],
             'memo' => ['nullable', 'string'],
             'assigned_user_ids' => ['nullable', 'array'],
-            'assigned_user_ids.*' => ['integer', 'exists:users,id'],
+            'assigned_user_ids.*' => ['integer', User::assignableIdRule()],
         ];
     }
 
