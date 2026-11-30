@@ -5,7 +5,9 @@ declare(strict_types=1);
 use App\Models\User;
 use Carbon\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Passkeys\Actions\VerifyPasskey;
 use Laravel\Passkeys\Passkey;
+use ParagonIE\ConstantTime\Base64UrlSafe;
 
 test('password login still works', function (): void {
     $user = User::factory()->create();
@@ -22,6 +24,38 @@ test('password login still works', function (): void {
 test('passkey registration options require authentication', function (): void {
     $this->getJson(route('passkey.registration-options'))
         ->assertUnauthorized();
+});
+
+test('a verified passkey cannot sign in to a deactivated account', function (): void {
+    $user = User::factory()->create(['deactivated_at' => now()]);
+    $passkey = createPasskeyFor($user, 'Work laptop');
+
+    $this->mock(VerifyPasskey::class)->shouldReceive('__invoke')->once()->andReturn($passkey);
+
+    $response = $this->getJson(route('passkey.login-options'))->assertOk();
+    $credentialId = Base64UrlSafe::encodeUnpadded('credential-id');
+    $clientData = json_encode([
+        'type' => 'webauthn.get',
+        'challenge' => $response->json('options.challenge'),
+        'origin' => config('app.url'),
+    ], JSON_THROW_ON_ERROR);
+
+    $this->postJson(route('passkey.login'), [
+        'credential' => [
+            'id' => $credentialId,
+            'rawId' => $credentialId,
+            'type' => 'public-key',
+            'response' => [
+                'clientDataJSON' => Base64UrlSafe::encodeUnpadded($clientData),
+                'authenticatorData' => Base64UrlSafe::encodeUnpadded(str_repeat("\0", 37)),
+                'signature' => Base64UrlSafe::encodeUnpadded('signature'),
+            ],
+        ],
+    ])->assertUnprocessable()->assertJsonValidationErrors([
+        'credential' => __('Unable to sign in with this account.'),
+    ]);
+
+    $this->assertGuest();
 });
 
 test('authenticated users can request passkey registration options', function (): void {

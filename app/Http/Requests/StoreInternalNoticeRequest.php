@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Override;
@@ -47,7 +48,7 @@ class StoreInternalNoticeRequest extends FormRequest
             'content' => ['required', 'string'],
             'memo' => ['nullable', 'string'],
             'assigned_user_ids' => ['nullable', 'array'],
-            'assigned_user_ids.*' => ['integer', 'exists:users,id'],
+            'assigned_user_ids.*' => ['integer', User::assignableIdRule()],
         ];
     }
 }

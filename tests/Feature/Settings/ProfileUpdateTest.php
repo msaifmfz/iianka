@@ -90,36 +90,25 @@ test('profile validation attributes are displayed in japanese', function (): voi
         ->assertRedirect(route('profile.edit'));
 });
 
-test('user can delete their account', function (): void {
+test('users cannot delete their company account with their password', function (): void {
     $user = User::factory()->create();
 
-    $response = $this
-        ->actingAs($user)
-        ->delete(route('profile.destroy'), [
+    $this->actingAs($user)
+        ->delete(route('profile.edit'), [
             'password' => 'password',
-        ]);
+        ])
+        ->assertMethodNotAllowed();
 
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('home'));
-
-    $this->assertGuest();
-    expect($user->fresh())->toBeNull();
+    $this->assertAuthenticatedAs($user);
+    expect($user->refresh()->isActive())->toBeTrue();
 });
 
-test('correct password must be provided to delete account', function (): void {
-    $user = User::factory()->create();
+test('admins cannot delete their company account through their profile', function (): void {
+    $user = User::factory()->admin()->create();
 
-    $response = $this
-        ->actingAs($user)
-        ->from(route('profile.edit'))
-        ->delete(route('profile.destroy'), [
-            'password' => 'wrong-password',
-        ]);
-
-    $response
-        ->assertSessionHasErrors('password')
-        ->assertRedirect(route('profile.edit'));
+    $this->actingAs($user)
+        ->delete(route('profile.edit'), ['password' => 'password'])
+        ->assertMethodNotAllowed();
 
     expect($user->fresh())->not->toBeNull();
 });

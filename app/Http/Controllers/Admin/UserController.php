@@ -11,6 +11,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,7 +29,7 @@ class UserController extends Controller
             : 'all';
 
         $users = User::query()
-            ->select(['id', 'name', 'login_id', 'email', 'email_verified_at', 'two_factor_confirmed_at', 'role', 'is_hidden_from_workers', 'created_at', 'updated_at'])
+            ->select(['id', 'name', 'login_id', 'email', 'email_verified_at', 'two_factor_confirmed_at', 'role', 'is_hidden_from_workers', 'deactivated_at', 'created_at', 'updated_at'])
             ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
                 $query->where('name', 'like', "%{$search}%")
                     ->orWhere('login_id', 'like', "%{$search}%")
@@ -129,7 +131,12 @@ class UserController extends Controller
             $attributes['password'] = $validated['password'];
         }
 
-        $user->forceFill($attributes)->save();
+        $user = DB::transaction(function () use ($request, $user, $attributes): User {
+            $user = $this->lockManagedUser($request, $user);
+            $user->forceFill($attributes)->save();
+
+            return $user;
+        }, 5);
 
         $this->auditSuccess('admin.users.updated', 'An admin updated a user account.', $user, [
             'changed' => array_values(array_diff(array_keys($user->getChanges()), ['updated_at'])),
@@ -146,19 +153,74 @@ class UserController extends Controller
             ->route('admin.users.index');
     }
 
-    public function destroy(Request $request, User $user): RedirectResponse
+    public function deactivate(Request $request, User $user): RedirectResponse
     {
         Gate::authorize('manage-users');
-        abort_if($request->user()->is($user), 422, '自分自身は削除できません。');
+        abort_if($request->user()->is($user), 422, '自分自身のアカウントは無効化できません。');
 
-        $this->auditSuccess('admin.users.deleted', 'An admin deleted a user account.', $user);
+        DB::transaction(function () use ($request, $user): void {
+            $user = $this->lockManagedUser($request, $user);
 
-        $user->delete();
+            if (! $user->isActive()) {
+                return;
+            }
 
-        $this->flashToast('ユーザーを削除しました。');
+            $user->forceFill([
+                'deactivated_at' => now(),
+                'auth_version' => $user->auth_version + 1,
+            ]);
+            $user->setRememberToken(Str::random(60));
+            $user->save();
 
-        return redirect()
-            ->route('admin.users.index');
+            if ($user->email !== null) {
+                Password::broker()->deleteToken($user);
+            }
+
+            $this->auditSuccess('admin.users.deactivated', 'An admin deactivated a user account.', $user);
+        }, 5);
+
+        $this->flashToast('アカウントを無効化しました。');
+
+        return back(fallback: route('admin.users.index'));
+    }
+
+    public function reactivate(Request $request, User $user): RedirectResponse
+    {
+        Gate::authorize('manage-users');
+
+        DB::transaction(function () use ($request, $user): void {
+            $user = $this->lockManagedUser($request, $user);
+
+            if ($user->isActive()) {
+                return;
+            }
+
+            $user->forceFill(['deactivated_at' => null])->save();
+
+            $this->auditSuccess('admin.users.reactivated', 'An admin reactivated a user account.', $user);
+        }, 5);
+
+        $this->flashToast('アカウントを再有効化しました。');
+
+        return back(fallback: route('admin.users.index'));
+    }
+
+    private function lockManagedUser(Request $request, User $user): User
+    {
+        $actor = $request->user();
+        $users = User::query()
+            ->whereKey([$actor->id, $user->id])
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        abort_unless($users->get($actor->id)?->canManageUsers(), 403);
+
+        $target = $users->get($user->id);
+        abort_if($target === null, 404);
+
+        return $target;
     }
 
     /**
@@ -176,10 +238,10 @@ class UserController extends Controller
             'role' => $user->role->value,
             'role_label' => $user->role->label(),
             'is_hidden_from_workers' => $user->is_hidden_from_workers,
+            'deactivated_at' => $user->deactivated_at?->toISOString(),
             'created_at' => $user->created_at?->toISOString(),
             'updated_at' => $user->updated_at?->toISOString(),
             'is_current_user' => $currentUser?->is($user) === true,
-            'can_delete' => $currentUser?->is($user) !== true,
         ];
     }
 }

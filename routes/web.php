@@ -178,7 +178,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('audit-logs', [AuditLogController::class, 'index'])
             ->name('audit-logs.index');
-        Route::resource('users', AdminUserController::class)->except('show');
+        Route::patch('users/{user}/deactivate', [AdminUserController::class, 'deactivate'])->name('users.deactivate');
+        Route::patch('users/{user}/reactivate', [AdminUserController::class, 'reactivate'])->name('users.reactivate');
+        Route::resource('users', AdminUserController::class)->except(['show', 'destroy']);
         Route::post('stocks/{stock}/purchases', [AdminStockPurchaseController::class, 'store'])
             ->name('stocks.purchases.store');
         Route::post('stocks/{stock}/purchase-corrections', [AdminStockPurchaseCorrectionController::class, 'store'])

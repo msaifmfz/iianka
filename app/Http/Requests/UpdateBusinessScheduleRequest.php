@@ -6,6 +6,8 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidatesAssignedUserScheduleTiming;
 use App\Http\Requests\Concerns\ValidatesScheduleNumber;
+use App\Models\BusinessSchedule;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Override;
@@ -44,6 +46,11 @@ class UpdateBusinessScheduleRequest extends FormRequest
      */
     public function rules(): array
     {
+        $businessSchedule = $this->route('business_schedule');
+        $existingUserIds = $businessSchedule instanceof BusinessSchedule
+            ? $businessSchedule->assignedUsers()->pluck('users.id')->all()
+            : [];
+
         return [
             'scheduled_on' => ['required', 'date'],
             'schedule_number' => ['nullable', 'integer', 'min:1'],
@@ -57,7 +64,7 @@ class UpdateBusinessScheduleRequest extends FormRequest
             'content' => ['required', 'string'],
             'memo' => ['nullable', 'string'],
             'assigned_user_ids' => ['nullable', 'array'],
-            'assigned_user_ids.*' => ['integer', 'exists:users,id'],
+            'assigned_user_ids.*' => ['integer', User::assignableIdRule($existingUserIds)],
         ];
     }
 
