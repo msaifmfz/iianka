@@ -34,7 +34,7 @@ class InternalNoticeController extends Controller
             'notice' => null,
             'returnTo' => $this->returnTo($request),
             ...$this->initialFormValues($request),
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => User::query()->active()->orderBy('name')->get(['id', 'name', 'email']),
         ]);
     }
 
@@ -87,7 +87,10 @@ class InternalNoticeController extends Controller
         return Inertia::render('internal-notices/form', [
             'notice' => $this->noticePayload(collect([$internalNotice]))->first(),
             'returnTo' => $this->returnTo($request),
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => User::query()->active()
+                ->orWhereKey($internalNotice->assignedUsers->modelKeys())
+                ->orderBy('name')
+                ->get(['id', 'name', 'email']),
         ]);
     }
 

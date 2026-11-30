@@ -1,11 +1,12 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { EyeOff, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { EyeOff, Pencil, Plus, Search, UserCheck, UserX } from 'lucide-react';
 import { useState } from 'react';
 import {
     create as userCreate,
-    destroy as userDestroy,
+    deactivate as userDeactivate,
     edit as userEdit,
     index as userIndex,
+    reactivate as userReactivate,
 } from '@/actions/App/Http/Controllers/Admin/UserController';
 import { Pagination } from '@/components/pagination';
 import {
@@ -34,10 +35,10 @@ type ManagedUser = {
     role: UserRole;
     role_label: string;
     is_hidden_from_workers: boolean;
+    deactivated_at: string | null;
     created_at: string | null;
     updated_at: string | null;
     is_current_user: boolean;
-    can_delete: boolean;
 };
 
 type Props = {
@@ -127,6 +128,9 @@ function UserIdentity({
                     {user.is_current_user && (
                         <Badge variant="secondary">自分</Badge>
                     )}
+                    {user.deactivated_at !== null && (
+                        <Badge variant="secondary">無効</Badge>
+                    )}
                     {user.is_hidden_from_workers && (
                         <Badge variant="outline">
                             <EyeOff className="size-3" />
@@ -158,20 +162,34 @@ function UserRoleBadge({ user }: { user: ManagedUser }) {
 }
 
 function UserActions({ user }: { user: ManagedUser }) {
-    const { confirm: confirmDelete, dialog: deleteDialog } = useConfirmDialog();
+    const { confirm, dialog } = useConfirmDialog();
+    const [processing, setProcessing] = useState(false);
+    const isInactive = user.deactivated_at !== null;
+    const action = isInactive ? '再有効化' : '無効化';
+    const StatusIcon = isInactive ? UserCheck : UserX;
 
-    async function deleteUser() {
+    async function changeAccountStatus() {
         if (
-            !(await confirmDelete({
-                title: `${user.name} を削除しますか？`,
-                confirmLabel: '削除',
-                variant: 'destructive',
+            !(await confirm({
+                title: `${user.name} のアカウントを${action}しますか？`,
+                description: isInactive
+                    ? 'このユーザーは再びログインできるようになります。'
+                    : '現在のログインは終了します。これまでの担当履歴や記録は保持されます。',
+                confirmLabel: action,
+                variant: isInactive ? 'default' : 'destructive',
             }))
         ) {
             return;
         }
 
-        router.delete(userDestroy.url(user.id), { preserveScroll: true });
+        router.visit(
+            isInactive ? userReactivate(user.id) : userDeactivate(user.id),
+            {
+                preserveScroll: true,
+                onStart: () => setProcessing(true),
+                onFinish: () => setProcessing(false),
+            },
+        );
     }
 
     return (
@@ -189,16 +207,16 @@ function UserActions({ user }: { user: ManagedUser }) {
             </Button>
             <Button
                 type="button"
-                variant="destructive"
+                variant={isInactive ? 'outline' : 'destructive'}
                 size="sm"
-                disabled={!user.can_delete}
+                disabled={user.is_current_user || processing}
                 className="flex-1 sm:flex-none"
-                onClick={() => void deleteUser()}
+                onClick={() => void changeAccountStatus()}
             >
-                <Trash2 className="size-4" />
-                削除
+                <StatusIcon className="size-4" />
+                {action}
             </Button>
-            {deleteDialog}
+            {dialog}
         </div>
     );
 }
