@@ -34,6 +34,7 @@ def application(path):
         "public/build/assets/app-new.js": "new client",
         "public/build/assets/lazy-new.js": "lazy client",
         "public/build/assets/pdf.worker-test.js": "pdf worker",
+        "resources/js/components/quotations/pdf-document.tsx": "quotation preview",
     }
     for name, value in files.items():
         file = path / name
@@ -85,6 +86,15 @@ class ArchiveTests(unittest.TestCase):
                     # Do not leave forbidden empty directories for the next case.
                     if name.startswith("bootstrap/"):
                         file.parent.rmdir()
+
+    def test_build_without_quotations_does_not_require_a_pdf_worker(self):
+        (self.source / "resources/js/components/quotations/pdf-document.tsx").unlink()
+        (self.source / "public/build/assets/pdf.worker-test.js").unlink()
+
+        self.pack()
+        artifact.extract(self.archive, self.destination, REVISION)
+
+        self.assertTrue((self.destination / "public/build/assets/app-new.js").is_file())
 
     def test_missing_lazy_import_and_pdf_worker_are_rejected(self):
         for name in ("lazy-new.js", "pdf.worker-test.js"):

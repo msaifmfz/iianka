@@ -67,7 +67,8 @@ def check_build(root):
         for name in [*entry.get("imports", []), *entry.get("dynamicImports", [])]:
             if name not in manifest:
                 raise ValueError("Missing Vite manifest import")
-    if not list((build / "assets").glob("pdf.worker*.js")):
+    quotation_preview = root / "resources/js/components/quotations/pdf-document.tsx"
+    if quotation_preview.is_file() and not any((build / "assets").glob("pdf.worker*.js")):
         raise ValueError("Missing JavaScript PDF worker")
 
 
