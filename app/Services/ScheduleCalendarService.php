@@ -106,7 +106,7 @@ class ScheduleCalendarService
     public function cleaningDutyOccurrences(Carbon $startsOn, Carbon $endsOn): Collection
     {
         $rules = CleaningDutyRule::query()
-            ->with('assignedUsers:id,name,email,is_hidden_from_workers')
+            ->with('assignedUsers:id,name,email,is_hidden_from_workers,deactivated_at')
             ->where('is_active', true)
             ->orderBy('weekday')
             ->orderBy('sort_order')
@@ -122,12 +122,14 @@ class ScheduleCalendarService
         $current = $startsOn->copy()->startOfDay();
 
         while ($current->lte($endsOn)) {
+            $scheduledOn = $current->toDateString();
+
             foreach ($rules as $rule) {
                 if ($rule->weekday === $current->dayOfWeek) {
                     $occurrences->push([
-                        'scheduled_on' => $current->toDateString(),
+                        'scheduled_on' => $scheduledOn,
                         'rule' => $rule,
-                        'assigned_users' => $rule->assignedUsers,
+                        'assigned_users' => $rule->assignedUsersOn($scheduledOn),
                     ]);
                 }
             }

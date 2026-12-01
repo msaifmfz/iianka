@@ -144,6 +144,27 @@ test('schedules are ordered by number before time', function (): void {
         );
 });
 
+test('schedule filters include inactive staff only when assigned in the current range', function (): void {
+    $editor = User::factory()->editor()->create(['name' => 'Active']);
+    $assigned = User::factory()->create(['name' => 'Assigned', 'deactivated_at' => '2026-05-15']);
+    $otherDay = User::factory()->create(['deactivated_at' => '2026-05-15']);
+    $schedule = ConstructionSchedule::factory()->create(['scheduled_on' => '2026-05-10']);
+    $schedule->assignedUsers()->attach($assigned);
+    $otherSchedule = ConstructionSchedule::factory()->create(['scheduled_on' => '2026-05-11']);
+    $otherSchedule->assignedUsers()->attach($otherDay);
+
+    $this->actingAs($editor)
+        ->get(route('construction-schedules.index', ['date' => '2026-05-10', 'user_ids' => [$assigned->id]]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->has('userOptions', 2)
+            ->where('userOptions.0.id', $editor->id)
+            ->where('userOptions.1.id', $assigned->id)
+            ->where('selectedUserSchedules.0.id', $schedule->id)
+            ->where('selectedUserSchedules.0.assigned_users.0.id', $assigned->id)
+        );
+});
+
 test('admin can filter calendar schedules by multiple users', function (): void {
     $admin = User::factory()->admin()->create();
     $firstWorker = User::factory()->create(['name' => '一番作業員']);
