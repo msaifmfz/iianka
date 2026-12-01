@@ -259,20 +259,28 @@ class ScheduleOverviewController extends Controller
     }
 
     /**
-     * @return array{users: Collection<int, array{id: int, name: string, email: string|null}>, events: Collection<int, array<string, mixed>>, attendanceLeaveRecords: Collection<int, array{id: int, user_id: int, user_name: string, work_date: string, note: string|null}>}
+     * @return array{users: Collection<int, array{id: int, name: string, email: string|null, is_active: bool}>, events: Collection<int, array<string, mixed>>, attendanceLeaveRecords: Collection<int, array{id: int, user_id: int, user_name: string, work_date: string, note: string|null}>}
      */
     private function selectedDayTimeline(Carbon $date): array
     {
         $users = User::query()
             ->visibleToWorkers()
             ->orderBy('name')
-            ->get(['id', 'name', 'email']);
+            ->get(['id', 'name', 'email', 'deactivated_at']);
         $visibleUserIds = $users->pluck('id');
+        $events = $this->selectedDayEvents($date, $visibleUserIds);
+        $leaveRecords = $this->scheduleFormOptions->attendanceLeaveRecords($visibleUserIds, $date);
+        $usersWithData = $events->pluck('assigned_users')->flatten(1)->pluck('id')
+            ->merge($leaveRecords->pluck('user_id'))
+            ->map(fn (mixed $userId): int => (int) $userId)
+            ->flip();
 
         return [
-            'users' => $this->scheduleFormOptions->userPayload($users),
-            'events' => $this->selectedDayEvents($date, $visibleUserIds),
-            'attendanceLeaveRecords' => $this->scheduleFormOptions->attendanceLeaveRecords($visibleUserIds, $date),
+            'users' => $this->scheduleFormOptions->staffPayload($users->filter(
+                fn (User $user): bool => $user->isActive() || $usersWithData->has($user->id)
+            )),
+            'events' => $events,
+            'attendanceLeaveRecords' => $leaveRecords,
         ];
     }
 

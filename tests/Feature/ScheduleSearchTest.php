@@ -169,9 +169,9 @@ test('schedule search defaults to recent schedules and can sort oldest first', f
         ]);
 });
 
-test('schedule search hides assignees that are hidden from workers', function (): void {
+test('schedule search retains deactivated assignees while respecting worker visibility', function (): void {
     $user = User::factory()->create();
-    $visibleAssignee = User::factory()->create(['name' => '表示担当者']);
+    $visibleAssignee = User::factory()->create(['name' => '表示担当者', 'deactivated_at' => '2026-05-15']);
     $hiddenAssignee = User::factory()->hiddenFromWorkers()->create(['name' => '非表示担当者']);
 
     $schedule = ConstructionSchedule::factory()->create([

@@ -97,7 +97,7 @@ class ReceptionCase extends Model
         $query->with([
             'documentType',
             "receptor:{$userColumns}",
-            "assignedUser:{$userColumns}",
+            "assignedUser:{$userColumns},deactivated_at",
             "completedBy:{$userColumns}",
             // Load the viewer's own seen state, plus the current assignee's (so the
             // presenter can surface "last seen" for the person responsible).

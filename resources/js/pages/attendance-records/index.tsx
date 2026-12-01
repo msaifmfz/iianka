@@ -193,9 +193,12 @@ function AttendanceCell({
     const recentClass = isRecentResource
         ? 'ring-2 ring-emerald-500 ring-offset-2 ring-offset-white dark:ring-emerald-300 dark:ring-offset-neutral-950'
         : '';
+    const isUnavailable = user.is_active === false && record === undefined;
     const statusLabel = record
         ? attendanceStatusLabel(record.status)
-        : unmarkedAttendanceLabel;
+        : isUnavailable
+          ? '対象外'
+          : unmarkedAttendanceLabel;
     const cellLabel = `${user.name} ${fullDateLabel} ${statusLabel}${record?.note ? ` (${record.note})` : ''}`;
     const content = (
         <>
@@ -209,7 +212,7 @@ function AttendanceCell({
         </>
     );
 
-    if (!canManage) {
+    if (!canManage || isUnavailable) {
         return (
             <div className="relative">
                 <div
@@ -782,6 +785,12 @@ export default function AttendanceRecordIndex({
                                     </span>
                                 ) : null}
                             </label>
+
+                            {errors.user_id ? (
+                                <p className="mt-2 text-xs text-destructive">
+                                    {errors.user_id}
+                                </p>
+                            ) : null}
 
                             <div className="mt-5 flex flex-wrap justify-between gap-2">
                                 {selectedRecord ? (

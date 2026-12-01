@@ -159,6 +159,9 @@ class ConstructionScheduleController extends Controller
             fn (array $occurrence): bool => $occurrence['assigned_users']->pluck('id')->intersect($selectedUserIds)->isNotEmpty()
         );
 
+        $teamSchedules = $this->combinedSchedulePayload($constructionSchedules, $businessSchedules, $internalNotices, $cleaningDutyOccurrences);
+        $assignedUserIds = $teamSchedules->pluck('assigned_users')->flatten(1)->pluck('id')->unique();
+
         return Inertia::render('construction-schedules/index', [
             'filters' => [
                 'range' => $range,
@@ -176,7 +179,7 @@ class ConstructionScheduleController extends Controller
                 'next_date' => $this->scheduleCalendar->nextScheduleDate($date, $types),
             ],
             'mySchedules' => $this->combinedSchedulePayload($myConstructionSchedules, $myBusinessSchedules, $myInternalNotices, $myCleaningDutyOccurrences),
-            'teamSchedules' => $this->combinedSchedulePayload($constructionSchedules, $businessSchedules, $internalNotices, $cleaningDutyOccurrences),
+            'teamSchedules' => $teamSchedules,
             'selectedUserSchedules' => $this->combinedSchedulePayload($selectedUserConstructionSchedules, $selectedUserBusinessSchedules, $selectedUserInternalNotices, $selectedUserCleaningDutyOccurrences),
             'workerSummary' => [
                 'assigned_count' => $allMyConstructionSchedules->count()
@@ -198,6 +201,7 @@ class ConstructionScheduleController extends Controller
             ],
             'userOptions' => $user->canViewAllContent() ? User::query()
                 ->visibleToWorkers()
+                ->where(fn ($query) => $query->active()->orWhereIn('id', $assignedUserIds))
                 ->orderBy('name')
                 ->get(['id', 'name', 'email', 'is_hidden_from_workers']) : [],
             'canManage' => $canManage,
@@ -577,7 +581,7 @@ class ConstructionScheduleController extends Controller
         $users = $this->scheduleFormOptions->userOptions($selectedUserIds);
 
         return [
-            'users' => $users,
+            'users' => $this->scheduleFormOptions->staffPayload($users),
             'subcontractors' => ConstructionSubcontractor::query()
                 ->withTrashed()
                 ->where(fn ($query) => $query

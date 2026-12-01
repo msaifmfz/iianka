@@ -33,22 +33,22 @@ class ScheduleFormOptionsService
     private const int WINDOW_MONTHS_AHEAD = 18;
 
     /**
-     * Active, visible-worker options; already-selected hidden or inactive users
-     * stay listed so editing an existing record doesn't drop them.
+     * Active staff and the existing record's assignees. Schedule forms exclude
+     * hidden staff by default.
      *
      * @param  Collection<int, int>  $selectedUserIds
      * @return EloquentCollection<int, User>
      */
-    public function userOptions(Collection $selectedUserIds): EloquentCollection
+    public function userOptions(Collection $selectedUserIds, bool $includeHidden = false): EloquentCollection
     {
         return User::query()
             ->where(fn (Builder $query) => $query
-                ->visibleToWorkers()
                 ->active()
+                ->when(! $includeHidden, fn (Builder $query) => $query->visibleToWorkers())
                 ->when($selectedUserIds->isNotEmpty(), fn (Builder $query) => $query->orWhereIn('id', $selectedUserIds))
             )
             ->orderBy('name')
-            ->get(['id', 'name', 'email']);
+            ->get(['id', 'name', 'email', 'deactivated_at']);
     }
 
     /**
@@ -228,6 +228,22 @@ class ScheduleFormOptionsService
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+            ])
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, User>  $users
+     * @return Collection<int, array{id: int, name: string, email: string|null, is_active: bool}>
+     */
+    public function staffPayload(Collection $users): Collection
+    {
+        return $users
+            ->map(fn (User $user): array => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'is_active' => $user->isActive(),
             ])
             ->values();
     }

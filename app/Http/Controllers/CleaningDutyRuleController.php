@@ -6,9 +6,10 @@ use App\Http\Controllers\Concerns\HandlesScheduleReturnTo;
 use App\Http\Requests\StoreCleaningDutyRuleRequest;
 use App\Http\Requests\UpdateCleaningDutyRuleRequest;
 use App\Models\CleaningDutyRule;
-use App\Models\User;
+use App\Services\ScheduleFormOptionsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -18,6 +19,8 @@ use Inertia\Response;
 class CleaningDutyRuleController extends Controller
 {
     use HandlesScheduleReturnTo;
+
+    public function __construct(private readonly ScheduleFormOptionsService $scheduleFormOptions) {}
 
     public function index(Request $request): Response
     {
@@ -42,7 +45,7 @@ class CleaningDutyRuleController extends Controller
 
         return Inertia::render('cleaning-duty-rules/form', [
             'rule' => null,
-            ...$this->formOptions(),
+            ...$this->formOptions(collect()),
         ]);
     }
 
@@ -74,13 +77,14 @@ class CleaningDutyRuleController extends Controller
 
     public function show(Request $request, CleaningDutyRule $cleaningDutyRule): Response
     {
-        $cleaningDutyRule->load('assignedUsers:id,name,email');
+        $cleaningDutyRule->load('assignedUsers:id,name,email,deactivated_at');
+        $scheduledOn = $this->scheduledOn($request);
 
         return Inertia::render('cleaning-duty-rules/show', [
-            'rule' => $this->rulePayload(collect([$cleaningDutyRule]))->first(),
+            'rule' => $this->rulePayload(collect([$cleaningDutyRule]), $scheduledOn)->first(),
             'canManage' => $request->user()?->canManageContent() === true,
             'returnTo' => $this->returnTo($request),
-            'scheduledOn' => $this->scheduledOn($request),
+            'scheduledOn' => $scheduledOn,
         ]);
     }
 
@@ -92,7 +96,7 @@ class CleaningDutyRuleController extends Controller
 
         return Inertia::render('cleaning-duty-rules/form', [
             'rule' => $this->rulePayload(collect([$cleaningDutyRule]))->first(),
-            ...$this->formOptions($cleaningDutyRule->assignedUsers->modelKeys()),
+            ...$this->formOptions($cleaningDutyRule->assignedUsers->pluck('id')),
         ]);
     }
 
@@ -147,20 +151,21 @@ class CleaningDutyRuleController extends Controller
     {
         $scheduledOn = $request->query('scheduled_on');
 
-        return is_string($scheduledOn) ? $scheduledOn : null;
+        return is_string($scheduledOn) && Carbon::canBeCreatedFromFormat($scheduledOn, 'Y-m-d')
+            ? $scheduledOn
+            : null;
     }
 
     /**
-     * @param  list<int>  $selectedUserIds
+     * @param  Collection<int, int>  $selectedUserIds
      * @return array<string, mixed>
      */
-    private function formOptions(array $selectedUserIds = []): array
+    private function formOptions(Collection $selectedUserIds): array
     {
         return [
-            'users' => User::query()->active()
-                ->orWhereKey($selectedUserIds)
-                ->orderBy('name')
-                ->get(['id', 'name', 'email']),
+            'users' => $this->scheduleFormOptions->staffPayload(
+                $this->scheduleFormOptions->userOptions($selectedUserIds, includeHidden: true)
+            ),
             'weekdayOptions' => collect(CleaningDutyRule::WEEKDAY_LABELS)
                 ->map(fn (string $label, int $value): array => [
                     'value' => $value,
@@ -190,7 +195,7 @@ class CleaningDutyRuleController extends Controller
      * @param  Collection<int, CleaningDutyRule>  $rules
      * @return Collection<int, array<string, mixed>>
      */
-    private function rulePayload(Collection $rules): Collection
+    private function rulePayload(Collection $rules, ?string $scheduledOn = null): Collection
     {
         return $rules->map(fn (CleaningDutyRule $rule): array => [
             'id' => $rule->id,
@@ -201,11 +206,9 @@ class CleaningDutyRuleController extends Controller
             'notes' => $rule->notes,
             'is_active' => $rule->is_active,
             'sort_order' => $rule->sort_order,
-            'assigned_users' => $rule->assignedUsers->map(fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-            ])->values(),
+            'assigned_users' => $this->scheduleFormOptions->userPayload(
+                $scheduledOn === null ? $rule->assignedUsers : $rule->assignedUsersOn($scheduledOn)
+            ),
         ])->values();
     }
 }

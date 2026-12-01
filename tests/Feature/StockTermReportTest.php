@@ -259,7 +259,7 @@ test('usage lands in the correct bucket at every boundary date', function (): vo
         ->assertJsonMissingPath("props.usageSchedulePreviews.{$boundaryIds['境界テスト現場0']}");
 });
 
-test('usage schedule previews hide assignees who are hidden from workers', function (): void {
+test('stock usage previews retain deactivated assignees while respecting worker visibility', function (): void {
     freezeStockReportTime();
 
     $admin = User::factory()->admin()->create();
@@ -277,9 +277,11 @@ test('usage schedule previews hide assignees who are hidden from workers', funct
         ->assertSessionHasNoErrors();
 
     $schedule = ConstructionSchedule::query()->where('location', '担当者テスト現場')->firstOrFail();
+    $worker->forceFill(['deactivated_at' => now()])->save();
 
-    $this->actingAs($admin)
-        ->get(route('admin.stocks.index'), usageSchedulePreviewHeaders())
+    $this->actingAs($admin)->get(route('admin.stocks.index'))->assertOk();
+
+    $this->get(route('admin.stocks.index'), usageSchedulePreviewHeaders())
         ->assertOk()
         ->assertJsonPath("props.usageSchedulePreviews.{$schedule->id}.assigned_users", [[
             'id' => $worker->id,

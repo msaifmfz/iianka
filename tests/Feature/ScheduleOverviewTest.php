@@ -7,6 +7,32 @@ use App\Models\InternalNotice;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
+test('the overview only shows inactive staff with an assignment or leave on the selected day', function (): void {
+    $viewer = User::factory()->create(['name' => 'Active']);
+    $assigned = User::factory()->create(['name' => 'Assigned', 'deactivated_at' => '2026-05-15']);
+    $onLeave = User::factory()->create(['name' => 'Leave', 'deactivated_at' => '2026-05-15']);
+    $elsewhere = User::factory()->create(['name' => 'Other day', 'deactivated_at' => '2026-05-15']);
+    User::factory()->create(['deactivated_at' => '2026-05-15']);
+
+    $schedule = ConstructionSchedule::factory()->create(['scheduled_on' => '2026-05-10']);
+    $schedule->assignedUsers()->attach($assigned);
+    AttendanceRecord::factory()->leave()->create(['user_id' => $onLeave->id, 'work_date' => '2026-05-10']);
+    AttendanceRecord::factory()->leave()->create(['user_id' => $elsewhere->id, 'work_date' => '2026-05-11']);
+
+    $this->actingAs($viewer)
+        ->get(route('schedule-overview.index', ['date' => '2026-05-10']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->has('selectedDayTimeline.users', 3)
+            ->where('selectedDayTimeline.users.0.id', $viewer->id)
+            ->where('selectedDayTimeline.users.1.id', $assigned->id)
+            ->where('selectedDayTimeline.users.1.is_active', false)
+            ->where('selectedDayTimeline.users.2.id', $onLeave->id)
+            ->where('selectedDayTimeline.events.0.assigned_users.0.id', $assigned->id)
+            ->where('selectedDayTimeline.attendanceLeaveRecords.0.user_id', $onLeave->id)
+        );
+});
+
 test('users can view company wide schedule overview counts by day', function (): void {
     $user = User::factory()->create();
     $date = '2026-05-13';

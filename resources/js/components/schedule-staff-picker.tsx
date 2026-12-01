@@ -54,6 +54,7 @@ export function ScheduleStaffPicker({
                             }
                         />
                         {user.name}
+                        {user.is_active === false ? '（無効）' : null}
                     </label>
                 ))}
             </div>
