@@ -214,13 +214,24 @@ function AssignmentPanel({
     caseData: ReceptionCase;
     assigneeOptions: ReceptionUser[];
 }) {
+    const assignedUser = caseData.assigned_user;
     const assignForm = useForm({
-        assigned_user_id: caseData.assigned_user?.id.toString() ?? '',
+        assigned_user_id: assignedUser?.id.toString() ?? '',
         memo: '',
     });
+    const currentAssigneeUnavailable =
+        assignedUser !== null &&
+        !assigneeOptions.some((user) => user.id === assignedUser.id);
+    const canSaveAssignment = assigneeOptions.some(
+        (user) => user.id.toString() === assignForm.data.assigned_user_id,
+    );
 
     function assign(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
+
+        if (!canSaveAssignment || assignForm.processing) {
+            return;
+        }
 
         assignForm.patch(receptionAssign.url(caseData.id), {
             preserveScroll: true,
@@ -264,6 +275,14 @@ function AssignmentPanel({
                                 }
                             >
                                 <option value="">選択してください</option>
+                                {currentAssigneeUnavailable && (
+                                    <option value={assignedUser.id} disabled>
+                                        {assignedUser.name}
+                                        {assignedUser.is_active
+                                            ? '（選択不可）'
+                                            : '（無効）'}
+                                    </option>
+                                )}
                                 {assigneeOptions.map((user) => (
                                     <option key={user.id} value={user.id}>
                                         {user.name}
@@ -285,7 +304,12 @@ function AssignmentPanel({
                                 }
                             />
                         </FormField>
-                        <Button type="submit" disabled={assignForm.processing}>
+                        <Button
+                            type="submit"
+                            disabled={
+                                !canSaveAssignment || assignForm.processing
+                            }
+                        >
                             <UserRound className="size-4" />
                             担当者を保存
                         </Button>

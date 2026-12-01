@@ -127,7 +127,7 @@ export type ReceptionCase = {
     due_on: string | null;
     scheduled_on: string | null;
     receptor: ReceptionUser | null;
-    assigned_user: ReceptionUser | null;
+    assigned_user: (ReceptionUser & { is_active: boolean }) | null;
     assigned_user_handover_chain: ReceptionUser[];
     completed_at: string | null;
     completed_by: ReceptionUser | null;

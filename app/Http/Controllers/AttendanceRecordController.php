@@ -12,7 +12,9 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -27,8 +29,9 @@ class AttendanceRecordController extends Controller
         [$startsOn, $endsOn] = $this->period($month);
         $canManage = $request->user()?->canManageContent() === true;
         $days = $this->days($startsOn, $endsOn);
-        $users = $this->visibleUsers();
         $records = $this->periodRecords($startsOn, $endsOn);
+        $users = $this->visibleUsers($records);
+        $activeUserIds = $users->filter(fn (User $user): bool => $user->isActive())->pluck('id');
 
         return Inertia::render('attendance-records/index', [
             'filters' => [
@@ -37,14 +40,20 @@ class AttendanceRecordController extends Controller
                 'next_month' => $month->copy()->addMonthNoOverflow()->toDateString(),
             ],
             'days' => $days,
-            'users' => $users,
+            'users' => $users->map(fn (User $user): array => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'is_hidden_from_workers' => $user->is_hidden_from_workers,
+                'is_active' => $user->isActive(),
+            ]),
             'records' => $this->recordPayload($records),
             'userTotals' => $this->userTotals($records),
             'stats' => [
                 'working' => $records->where('status', AttendanceRecord::STATUS_WORKING)->count(),
                 'early_out' => $records->where('status', AttendanceRecord::STATUS_EARLY_OUT)->count(),
                 'leave' => $records->where('status', AttendanceRecord::STATUS_LEAVE)->count(),
-                'unmarked' => max(0, ($users->count() * $days->count()) - $records->count()),
+                'unmarked' => ($activeUserIds->count() * $days->count()) - $records->whereIn('user_id', $activeUserIds)->count(),
             ],
             'canManage' => $canManage,
         ]);
@@ -53,12 +62,13 @@ class AttendanceRecordController extends Controller
     public function export(Request $request, AttendanceSheetExporter $exporter): StreamedResponse
     {
         [$startsOn, $endsOn] = $this->period($this->selectedMonth($request));
+        $records = $this->periodRecords($startsOn, $endsOn);
 
         $spreadsheet = $exporter->build(
             $startsOn,
             $endsOn,
-            $this->visibleUsers(),
-            $this->periodRecords($startsOn, $endsOn),
+            $this->visibleUsers($records),
+            $records,
         );
 
         $filename = "attendance_{$startsOn->toDateString()}_{$endsOn->toDateString()}.xlsx";
@@ -75,16 +85,26 @@ class AttendanceRecordController extends Controller
         $validated = $request->validated();
         $workDate = Carbon::parse($validated['work_date'])->startOfDay();
 
-        $record = AttendanceRecord::query()->updateOrCreate(
-            [
+        $record = DB::transaction(function () use ($validated, $workDate): AttendanceRecord {
+            $user = User::query()->lockForUpdate()->findOrFail($validated['user_id'], ['id', 'deactivated_at']);
+            $record = AttendanceRecord::query()->lockForUpdate()->firstOrNew([
                 'user_id' => $validated['user_id'],
                 'work_date' => $workDate,
-            ],
-            [
+            ]);
+
+            if (! $record->exists && ! $user->isActive()) {
+                throw ValidationException::withMessages([
+                    'user_id' => '無効なアカウントの出勤記録は新規登録できません。',
+                ]);
+            }
+
+            $record->fill([
                 'status' => $validated['status'],
                 'note' => $validated['note'] ?? null,
-            ],
-        );
+            ])->save();
+
+            return $record;
+        }, 5);
 
         $this->auditSuccess('attendance_records.updated', 'An attendance record was updated.', $record, [
             'user_id' => $record->user_id,
@@ -150,14 +170,18 @@ class AttendanceRecordController extends Controller
     }
 
     /**
+     * @param  Collection<int, AttendanceRecord>  $records
      * @return Collection<int, User>
      */
-    private function visibleUsers(): Collection
+    private function visibleUsers(Collection $records): Collection
     {
+        $recordedUserIds = $records->pluck('user_id')->unique();
+
         return User::query()
             ->visibleToWorkers()
+            ->where(fn (Builder $query) => $query->active()->orWhereIn('id', $recordedUserIds))
             ->orderBy('name')
-            ->get(['id', 'name', 'email', 'is_hidden_from_workers']);
+            ->get(['id', 'name', 'email', 'is_hidden_from_workers', 'deactivated_at']);
     }
 
     /**

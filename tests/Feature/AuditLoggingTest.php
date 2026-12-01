@@ -29,7 +29,7 @@ test('successful and failed password logins are audited', function (): void {
 
 test('admins can view and filter audit logs', function (): void {
     $admin = User::factory()->admin()->create();
-    $actor = User::factory()->create(['name' => 'Tracked User']);
+    $actor = User::factory()->create(['name' => 'Tracked User', 'deactivated_at' => '2026-04-13']);
 
     $trackedLog = AuditLog::query()->create([
         'event' => 'admin.users.updated',

@@ -45,7 +45,10 @@ class ReceptionCasePresenter
             'due_on' => $case->due_on?->toDateString(),
             'scheduled_on' => $case->scheduled_on?->toDateString(),
             'receptor' => $case->receptor ? $this->user($case->receptor) : null,
-            'assigned_user' => $case->assignedUser ? $this->user($case->assignedUser) : null,
+            'assigned_user' => $case->assignedUser ? [
+                ...$this->user($case->assignedUser),
+                'is_active' => $case->assignedUser->isActive(),
+            ] : null,
             'assigned_user_handover_chain' => $this->assignedUserHandoverChain($case),
             'completed_at' => $case->completed_at?->toISOString(),
             'completed_by' => $case->completedBy ? $this->user($case->completedBy) : null,

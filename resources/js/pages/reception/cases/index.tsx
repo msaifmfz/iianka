@@ -24,12 +24,21 @@ function ReviewActions({
     receptionCase: ReceptionCase;
     assigneeOptions: ReceptionUser[];
 }) {
-    const assignedUserId = receptionCase.assigned_user?.id.toString() ?? '';
+    const assignedUser = receptionCase.assigned_user;
+    const assignedUserId = assignedUser?.id.toString() ?? '';
     const [selectedAssignedUserId, setSelectedAssignedUserId] =
         useState(assignedUserId);
     const [isAssigning, setIsAssigning] = useState(false);
     const [isStarting, setIsStarting] = useState(false);
     const hasPendingAssignment = selectedAssignedUserId !== assignedUserId;
+    const currentAssigneeUnavailable =
+        assignedUser !== null &&
+        !assigneeOptions.some((user) => user.id === assignedUser.id);
+    const canSaveAssignment =
+        hasPendingAssignment &&
+        assigneeOptions.some(
+            (user) => user.id.toString() === selectedAssignedUserId,
+        );
 
     if (!receptionCase.can.assign && !receptionCase.can.start) {
         return null;
@@ -38,7 +47,7 @@ function ReviewActions({
     function assign(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
-        if (!selectedAssignedUserId || isAssigning) {
+        if (!canSaveAssignment || isAssigning) {
             return;
         }
 
@@ -87,6 +96,14 @@ function ReviewActions({
                             }
                         >
                             <option value="">担当者</option>
+                            {currentAssigneeUnavailable && (
+                                <option value={assignedUserId} disabled>
+                                    {assignedUser.name}
+                                    {assignedUser.is_active
+                                        ? '（選択不可）'
+                                        : '（無効）'}
+                                </option>
+                            )}
                             {assigneeOptions.map((user) => (
                                 <option key={user.id} value={user.id}>
                                     {user.name}
@@ -98,11 +115,7 @@ function ReviewActions({
                         type="submit"
                         size="sm"
                         variant="secondary"
-                        disabled={
-                            !selectedAssignedUserId ||
-                            !hasPendingAssignment ||
-                            isAssigning
-                        }
+                        disabled={!canSaveAssignment || isAssigning}
                     >
                         <UserRound className="size-4" />
                         担当者を設定する

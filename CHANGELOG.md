@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Only final releases are listed; `-rc.N` pre-releases fold into their final version.
 
+## [0.5.7](https://github.com/msaifmfz/iianka/compare/v0.5.6...v0.5.7) - 2026-12-01
+
+### Fixed
+
+- Hide deactivated staff outside linked records
+
 ## [0.5.6](https://github.com/msaifmfz/iianka/compare/v0.5.4...v0.5.6) - 2026-11-30
 
 ### Added

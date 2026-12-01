@@ -194,6 +194,9 @@ export default function CleaningDutyRuleForm({
                                         }
                                     />
                                     {user.name}
+                                    {user.is_active === false
+                                        ? '（無効）'
+                                        : null}
                                 </label>
                             ))}
                         </div>

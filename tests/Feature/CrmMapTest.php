@@ -170,7 +170,7 @@ test('guests cannot see the map', function (): void {
 
 test('pins retain every author once with their latest activity date across all record types', function (): void {
     $tanaka = User::factory()->create(['name' => '田中']);
-    $sato = User::factory()->create(['name' => '佐藤']);
+    $sato = User::factory()->create(['name' => '佐藤', 'deactivated_at' => '2026-09-22']);
     $place = ClientPlace::factory()->create();
     ClientPlaceLog::factory()->for($place, 'place')->for($tanaka)->create(['occurred_at' => '2026-09-01 01:00:00']);
     ClientPlaceLog::factory()->for($place, 'place')->for($sato)->create(['occurred_at' => '2026-09-10 01:00:00']);

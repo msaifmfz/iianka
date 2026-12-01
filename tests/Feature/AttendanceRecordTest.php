@@ -7,6 +7,45 @@ use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
+test('attendance shows inactive staff only for periods with records and excludes their blank days from unmarked totals', function (): void {
+    $viewer = User::factory()->create(['name' => 'Active']);
+    $recorded = User::factory()->create(['name' => 'Recorded', 'deactivated_at' => '2026-05-15']);
+    $otherPeriod = User::factory()->create(['deactivated_at' => '2026-05-25']);
+    AttendanceRecord::factory()->working()->create(['user_id' => $recorded->id, 'work_date' => '2026-05-04']);
+    AttendanceRecord::factory()->working()->create(['user_id' => $otherPeriod->id, 'work_date' => '2026-05-21']);
+
+    $this->actingAs($viewer)
+        ->get(route('attendance-records.index', ['month' => '2026-04-01']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->has('users', 2)
+            ->where('users.0.id', $viewer->id)
+            ->where('users.1.id', $recorded->id)
+            ->where('users.1.is_active', false)
+            ->has('records', 1)
+            ->where('records.0.user_id', $recorded->id)
+            ->where('userTotals.0.worked_days', 1)
+            ->where('stats.unmarked', 30)
+        );
+});
+
+test('admins cannot add an attendance record for an inactive user on a new day', function (): void {
+    $admin = User::factory()->admin()->create();
+    $worker = User::factory()->create(['deactivated_at' => '2026-05-15']);
+    AttendanceRecord::factory()->working()->create(['user_id' => $worker->id, 'work_date' => '2026-05-04']);
+
+    $this->actingAs($admin)
+        ->postJson(route('attendance-records.store'), [
+            'user_id' => $worker->id,
+            'work_date' => '2026-05-05',
+            'status' => AttendanceRecord::STATUS_WORKING,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['user_id' => '無効なアカウントの出勤記録は新規登録できません。']);
+
+    $this->assertDatabaseCount('attendance_records', 1);
+});
+
 test('users can view attendance records', function (): void {
     $user = User::factory()->create(['name' => '閲覧者']);
     $worker = User::factory()->create(['name' => '山田 太郎']);
@@ -183,9 +222,9 @@ test('admins can mark and clear attendance records', function (): void {
     expect(AttendanceRecord::query()->exists())->toBeFalse();
 });
 
-test('admins can edit an existing attendance record', function (): void {
+test('admins can edit an existing attendance record for an :dataset user', function (bool $isActive): void {
     $admin = User::factory()->admin()->create();
-    $worker = User::factory()->create();
+    $worker = User::factory()->create(['deactivated_at' => $isActive ? null : '2026-05-15']);
     $record = AttendanceRecord::factory()->leave()->create([
         'user_id' => $worker->id,
         'work_date' => '2026-05-04',
@@ -207,7 +246,7 @@ test('admins can edit an existing attendance record', function (): void {
 
     expect($record->status)->toBe(AttendanceRecord::STATUS_WORKING)
         ->and($record->note)->toBe('出勤に変更');
-});
+})->with(['active' => [true], 'inactive' => [false]]);
 
 test('editors can mark attendance records', function (): void {
     $editor = User::factory()->editor()->create();
@@ -481,14 +520,16 @@ test('schedule form availability and leave data are bounded to the surrounding w
 
 test('users can download the attendance period as an excel sheet', function (): void {
     $viewer = User::factory()->create(['name' => 'Aoki']);
-    $worker = User::factory()->create(['name' => 'Baba']);
+    $worker = User::factory()->create(['name' => 'Baba', 'deactivated_at' => '2026-01-22']);
     $hiddenUser = User::factory()->hiddenFromWorkers()->create(['name' => 'Hidden']);
+    $otherPeriod = User::factory()->create(['name' => 'Other', 'deactivated_at' => '2026-01-22']);
 
     AttendanceRecord::factory()->working()->create(['user_id' => $worker->id, 'work_date' => '2025-12-21']);
     AttendanceRecord::factory()->earlyOut()->create(['user_id' => $worker->id, 'work_date' => '2025-12-22']);
     AttendanceRecord::factory()->leave()->create(['user_id' => $worker->id, 'work_date' => '2026-01-01']);
     AttendanceRecord::factory()->working()->create(['user_id' => $worker->id, 'work_date' => '2026-01-21']);
     AttendanceRecord::factory()->leave()->create(['user_id' => $hiddenUser->id, 'work_date' => '2025-12-21']);
+    AttendanceRecord::factory()->working()->create(['user_id' => $otherPeriod->id, 'work_date' => '2026-01-21']);
 
     $response = $this->actingAs($viewer)
         ->get(route('attendance-records.export', ['month' => '2025-12-01']));
