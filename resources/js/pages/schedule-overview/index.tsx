@@ -800,19 +800,24 @@ function DayTimeline({
             ),
         [selectedDayTimeline.attendanceLeaveRecords],
     );
-    const rows: { id: number | null; name: string; muted?: boolean }[] =
-        useMemo(
-            () => [
-                ...selectedDayTimeline.users.map((user) => ({
-                    id: user.id,
-                    name: user.name,
-                })),
-                ...(hasUnassignedEvents
-                    ? [{ id: null, name: '担当者未設定', muted: true }]
-                    : []),
-            ],
-            [selectedDayTimeline.users, hasUnassignedEvents],
-        );
+    const rows: {
+        id: number | null;
+        name: string;
+        muted?: boolean;
+        isInactive?: boolean;
+    }[] = useMemo(
+        () => [
+            ...selectedDayTimeline.users.map((user) => ({
+                id: user.id,
+                name: user.name,
+                isInactive: user.is_active === false,
+            })),
+            ...(hasUnassignedEvents
+                ? [{ id: null, name: '担当者未設定', muted: true }]
+                : []),
+        ],
+        [selectedDayTimeline.users, hasUnassignedEvents],
+    );
     const timelineWidth = `calc(21rem + ${bounds.width}px)`;
 
     function toggleHighlightedEvent(event: TimelineEvent) {
@@ -973,6 +978,8 @@ function DayTimeline({
                                         ),
                                 );
                             const availableHourSet = new Set(availableHours);
+                            const canCreateFromRow =
+                                canManageSchedules && !row.isInactive;
                             const rowDragSelection =
                                 dragSelection !== null &&
                                 isSameTimelineRow(
@@ -1080,7 +1087,7 @@ function DayTimeline({
                                                     />
                                                 ))}
                                         </div>
-                                        {canManageSchedules && (
+                                        {canCreateFromRow && (
                                             <div
                                                 className={`absolute inset-0 grid select-none ${rowDragSelection !== null ? 'touch-none' : 'touch-auto'}`}
                                                 style={timelineGridStyle(

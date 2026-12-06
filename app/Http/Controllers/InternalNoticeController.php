@@ -7,6 +7,7 @@ use App\Http\Requests\StoreInternalNoticeRequest;
 use App\Http\Requests\UpdateInternalNoticeRequest;
 use App\Models\InternalNotice;
 use App\Models\User;
+use App\Services\ScheduleFormOptionsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -18,6 +19,8 @@ use Inertia\Response;
 class InternalNoticeController extends Controller
 {
     use HandlesScheduleReturnTo;
+
+    public function __construct(private readonly ScheduleFormOptionsService $scheduleFormOptions) {}
 
     public function index(): RedirectResponse
     {
@@ -34,7 +37,9 @@ class InternalNoticeController extends Controller
             'notice' => null,
             'returnTo' => $this->returnTo($request),
             ...$this->initialFormValues($request),
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => $this->scheduleFormOptions->staffPayload(
+                $this->scheduleFormOptions->userOptions(collect(), includeHidden: true)
+            ),
         ]);
     }
 
@@ -87,7 +92,9 @@ class InternalNoticeController extends Controller
         return Inertia::render('internal-notices/form', [
             'notice' => $this->noticePayload(collect([$internalNotice]))->first(),
             'returnTo' => $this->returnTo($request),
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => $this->scheduleFormOptions->staffPayload(
+                $this->scheduleFormOptions->userOptions($internalNotice->assignedUsers->pluck('id'), includeHidden: true)
+            ),
         ]);
     }
 

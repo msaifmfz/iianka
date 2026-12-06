@@ -245,7 +245,7 @@ class BusinessScheduleController extends Controller
         $users = $this->scheduleFormOptions->userOptions($selectedUserIds);
 
         return [
-            'users' => $users,
+            'users' => $this->scheduleFormOptions->staffPayload($users),
             'generalContractorOptions' => $this->scheduleFormOptions->generalContractorOptions(),
             'contentOptions' => $this->contentOptions(),
             'scheduleAvailability' => $this->scheduleFormOptions->scheduleAvailability($users->pluck('id'), $ignoredSchedule),

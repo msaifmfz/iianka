@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -65,16 +66,19 @@ trait HandlesScheduleReturnTo
         $scheduledOn = $request->query('scheduled_on');
         $startsAt = $request->query('starts_at');
         $endsAt = $request->query('ends_at');
+        $assignedUserIds = collect($request->array('assigned_user_ids'))
+            ->filter(fn (mixed $userId): bool => is_numeric($userId))
+            ->map(fn (mixed $userId): int => (int) $userId);
+
+        $activeUserIds = $assignedUserIds->isEmpty()
+            ? []
+            : User::query()->active()->whereKey($assignedUserIds->all())->pluck('id')->all();
 
         return [
             'initialScheduledOn' => is_string($scheduledOn) && $scheduledOn !== '' ? $scheduledOn : null,
             'initialStartsAt' => is_string($startsAt) && $startsAt !== '' ? $startsAt : null,
             'initialEndsAt' => is_string($endsAt) && $endsAt !== '' ? $endsAt : null,
-            'initialAssignedUserIds' => collect($request->array('assigned_user_ids'))
-                ->filter(fn (mixed $userId): bool => is_numeric($userId))
-                ->map(fn (mixed $userId): int => (int) $userId)
-                ->values()
-                ->all(),
+            'initialAssignedUserIds' => $assignedUserIds->intersect($activeUserIds)->values()->all(),
         ];
     }
 }

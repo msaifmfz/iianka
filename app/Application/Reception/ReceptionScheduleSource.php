@@ -139,6 +139,10 @@ class ReceptionScheduleSource
      */
     private function assignedUserIds(ReceptionCase $source): array
     {
-        return $source->assigned_user_id === null ? [] : [$source->assigned_user_id];
+        $assignedUserId = $source->assigned_user_id;
+
+        return $assignedUserId !== null && User::query()->active()->whereKey($assignedUserId)->exists()
+            ? [$assignedUserId]
+            : [];
     }
 }

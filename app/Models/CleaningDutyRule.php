@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Services\BusinessDate;
 use Database\Factories\CleaningDutyRuleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -11,6 +13,7 @@ use Override;
 
 /**
  * @property int $weekday
+ * @property-read Collection<int, User> $assignedUsers
  */
 #[Fillable([
     'weekday',
@@ -54,6 +57,17 @@ class CleaningDutyRule extends Model
     public function assignedUsers(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withTimestamps();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function assignedUsersOn(string $scheduledOn): Collection
+    {
+        return $this->assignedUsers->filter(
+            fn (User $user): bool => $user->deactivated_at === null
+                || $scheduledOn < $user->deactivated_at->setTimezone(BusinessDate::TIMEZONE)->toDateString()
+        );
     }
 
     public function weekdayLabel(): string

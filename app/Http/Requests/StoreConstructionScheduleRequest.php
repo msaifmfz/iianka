@@ -11,6 +11,7 @@ use App\Http\Requests\Concerns\ValidatesScheduleNumber;
 use App\Models\ConstructionSchedule;
 use App\Models\ReceptionCase;
 use App\Models\SiteGuideFile;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -66,7 +67,7 @@ class StoreConstructionScheduleRequest extends FormRequest
             'carry_out_note' => ['nullable', 'string'],
             'navigation_address' => ['nullable', 'string', 'max:255'],
             'assigned_user_ids' => ['nullable', 'array'],
-            'assigned_user_ids.*' => ['integer', 'exists:users,id'],
+            'assigned_user_ids.*' => ['integer', User::assignableIdRule()],
             'subcontractor_ids' => ['nullable', 'array'],
             'subcontractor_ids.*' => ['integer', 'exists:construction_subcontractors,id'],
             'new_subcontractors' => ['nullable', 'array'],

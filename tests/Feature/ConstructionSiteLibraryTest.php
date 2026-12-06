@@ -202,9 +202,9 @@ test('the usage schedule reload does not rebuild the listing props', function ()
         ->assertJsonMissingPath('props.filters');
 });
 
-test('site guide usage schedules hide assignees hidden from workers', function (): void {
+test('site guide usage schedules retain deactivated assignees while respecting worker visibility', function (): void {
     $admin = User::factory()->admin()->create();
-    $visibleUser = User::factory()->create(['name' => '表示される担当者']);
+    $visibleUser = User::factory()->create(['name' => '表示される担当者', 'deactivated_at' => '2026-07-01']);
     $hiddenUser = User::factory()->create([
         'name' => '隠れた担当者',
         'is_hidden_from_workers' => true,

@@ -4,14 +4,26 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Middleware\ValidateAccountSession;
+use App\Models\User;
+use Illuminate\Auth\EloquentUserProvider;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Hashing\Hasher;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\Passkeys;
 use Override;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -22,7 +34,10 @@ class FortifyServiceProvider extends ServiceProvider
     #[Override]
     public function register(): void
     {
-        //
+        Auth::provider('active-users', fn (): EloquentUserProvider => new EloquentUserProvider(
+            $this->app->make(Hasher::class),
+            Config::string('auth.providers.users.model'),
+        )->withQuery(fn (Builder $query) => $query->whereNull('deactivated_at')));
     }
 
     /**
@@ -31,8 +46,24 @@ class FortifyServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureActions();
+        $this->configureAccountAccess();
         $this->configureViews();
         $this->configureRateLimiting();
+    }
+
+    private function configureAccountAccess(): void
+    {
+        Passkeys::authorizeLoginUsing(fn (Request $request, PasskeyUser $user): bool => $user instanceof User && $user->isActive());
+
+        Event::listen(Login::class, function (Login $event): void {
+            if ($event->user instanceof User && request()->hasSession()) {
+                request()->session()->put(ValidateAccountSession::VERSION_KEY, $event->user->auth_version);
+            }
+        });
+
+        Event::listen(TwoFactorAuthenticationChallenged::class, function (TwoFactorAuthenticationChallenged $event): void {
+            request()->session()->put(ValidateAccountSession::CHALLENGE_VERSION_KEY, $event->user->auth_version);
+        });
     }
 
     /**

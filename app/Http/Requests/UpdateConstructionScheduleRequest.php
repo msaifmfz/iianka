@@ -9,6 +9,7 @@ use App\Http\Requests\Concerns\ValidatesGuideFileUploads;
 use App\Http\Requests\Concerns\ValidatesScheduleNumber;
 use App\Models\ConstructionSchedule;
 use App\Models\SiteGuideFile;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -46,6 +47,11 @@ class UpdateConstructionScheduleRequest extends FormRequest
      */
     public function rules(): array
     {
+        $constructionSchedule = $this->route('construction_schedule');
+        $existingUserIds = $constructionSchedule instanceof ConstructionSchedule
+            ? $constructionSchedule->assignedUsers()->pluck('users.id')->all()
+            : [];
+
         return [
             'scheduled_on' => ['required', 'date'],
             'schedule_number' => ['nullable', 'integer', 'min:1'],
@@ -64,7 +70,7 @@ class UpdateConstructionScheduleRequest extends FormRequest
             'carry_out_note' => ['nullable', 'string'],
             'navigation_address' => ['nullable', 'string', 'max:255'],
             'assigned_user_ids' => ['nullable', 'array'],
-            'assigned_user_ids.*' => ['integer', 'exists:users,id'],
+            'assigned_user_ids.*' => ['integer', User::assignableIdRule($existingUserIds)],
             'subcontractor_ids' => ['nullable', 'array'],
             'subcontractor_ids.*' => ['integer', 'exists:construction_subcontractors,id'],
             'new_subcontractors' => ['nullable', 'array'],
