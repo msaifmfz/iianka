@@ -96,7 +96,8 @@ export default function InternalPricingCard({
                                     <p
                                         className={cn(
                                             'font-medium',
-                                            belowCost && 'text-destructive',
+                                            belowCost &&
+                                                'text-red-700 dark:text-red-300',
                                         )}
                                     >
                                         {belowCost
@@ -112,7 +113,7 @@ export default function InternalPricingCard({
             {pricing?.net_below_cost && (
                 <p
                     role="status"
-                    className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive"
+                    className="rounded-lg bg-red-50 p-3 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300"
                 >
                     NET参考額が、入力した各項目の単価から計算した合計を下回っています。
                 </p>
