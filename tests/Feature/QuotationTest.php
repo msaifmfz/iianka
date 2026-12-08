@@ -117,12 +117,10 @@ test('internal unit prices persist in the editor and flag discounts against the 
     $input['net_multiplier'] = '0.5';
 
     $this->postJson(route('quotations.preview'), $input)->assertOk()
-        ->assertJsonPath('internal_pricing.lines.0', ['unit_difference' => '300', 'line_difference' => '3000', 'discount_rate' => '25.00'])
+        ->assertJsonPath('internal_pricing.lines.0', ['unit_difference' => '300', 'line_difference' => '3000'])
         ->assertJsonPath('internal_pricing.lines.1', null)
         ->assertJsonPath('internal_pricing.lines.2.unit_difference', '0')
-        ->assertJsonPath('internal_pricing.lines.2.discount_rate', null)
         ->assertJsonPath('internal_pricing.lines.3.unit_difference', '-100')
-        ->assertJsonPath('internal_pricing.lines.3.discount_rate', null)
         ->assertJsonPath('internal_pricing.net_below_cost', false);
 
     $this->post(route('quotations.store'), $input)->assertRedirect();
@@ -137,7 +135,7 @@ test('internal unit prices persist in the editor and flag discounts against the 
         ->where('quotation.input.items.0.free_price', '1300'));
     $this->postJson(route('quotations.preview', $quote), $input)->assertOk()
         ->assertJsonPath('internal_pricing.lines.0.unit_difference', '400')
-        ->assertJsonPath('internal_pricing.lines.1.discount_rate', '100.00')
+        ->assertJsonPath('internal_pricing.lines.1.unit_difference', '1200')
         ->assertJsonPath('internal_pricing.net_below_cost', true);
 
     $this->actingAs(User::factory()->create(['role' => UserRole::Viewer]))
@@ -148,14 +146,14 @@ test('internal unit prices persist in the editor and flag discounts against the 
         ->missing('quotation.calculation.internal_pricing'));
 });
 
-test('internal pricing uses the final quoted unit price and rounds discount rates down', function (): void {
+test('internal pricing uses the final quoted unit price', function (): void {
     $input = quotationRequestFixture();
     $input['items'][0]['internal_unit_price'] = '145.37';
 
     $this->actingAs(User::factory()->create(['role' => UserRole::Editor]))
         ->postJson(route('quotations.preview'), $input)->assertOk()
         ->assertJsonPath('lines.0.unit_price', '150')
-        ->assertJsonPath('internal_pricing.lines.0', ['unit_difference' => '4.63', 'line_difference' => '463', 'discount_rate' => '3.08']);
+        ->assertJsonPath('internal_pricing.lines.0', ['unit_difference' => '4.63', 'line_difference' => '463']);
 });
 
 test('internal pricing flags NET only when enabled and below the rounded cost of all lines', function (): void {

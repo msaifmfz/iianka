@@ -2,12 +2,14 @@ import { useId } from 'react';
 import FormField from '@/components/form-field';
 import { Input } from '@/components/ui/input';
 import { yen } from '@/lib/quotation';
-import { cn } from '@/lib/utils';
 import type {
     CatalogItem,
     QuotationItem,
     QuotationPreviewCalculation,
 } from '@/types/quotation';
+
+/** Formats a loss as "-¥300" (yen() alone would give "¥-300"). */
+const negativeYen = (value: string) => `-${yen(Math.abs(Number(value)))}`;
 
 export default function InternalPricingCard({
     items,
@@ -79,30 +81,32 @@ export default function InternalPricingCard({
                                 />
                             </FormField>
                             <div aria-live="polite" className="text-xs">
-                                {line?.discount_rate != null ? (
+                                {line && Number(line.unit_difference) > 0 ? (
                                     <>
                                         <p className="font-medium">
-                                            値引き余地{' '}
-                                            {yen(line.unit_difference)}
-                                            ／単位（{Number(line.discount_rate)}
-                                            %）
+                                            利益 {yen(line.unit_difference)}
+                                            ／単位
                                         </p>
                                         <p className="text-muted-foreground">
                                             この項目で{' '}
                                             {yen(line.line_difference)}
                                         </p>
                                     </>
+                                ) : belowCost ? (
+                                    <div className="text-red-700 dark:text-red-300">
+                                        <p className="font-medium">
+                                            単価を下回っています（
+                                            {negativeYen(line.unit_difference)}
+                                            ／単位）
+                                        </p>
+                                        <p>
+                                            この項目で{' '}
+                                            {negativeYen(line.line_difference)}
+                                        </p>
+                                    </div>
                                 ) : line ? (
-                                    <p
-                                        className={cn(
-                                            'font-medium',
-                                            belowCost &&
-                                                'text-red-700 dark:text-red-300',
-                                        )}
-                                    >
-                                        {belowCost
-                                            ? `単価を下回っています（${yen(Math.abs(Number(line.unit_difference)))}／単位）`
-                                            : '単価と同額です（値引き余地なし）'}
+                                    <p className="font-medium">
+                                        単価と同額です（利益なし）
                                     </p>
                                 ) : null}
                             </div>

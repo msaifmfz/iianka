@@ -780,7 +780,7 @@ export default function QuotationForm({
                             </FormField>
                         </section>
                     </div>
-                    <aside className="space-y-4">
+                    <aside className="space-y-4 xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto xl:overscroll-contain">
                         <div className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
                             <div className="flex items-center justify-between">
                                 <h2 className="font-semibold">見積金額</h2>
