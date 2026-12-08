@@ -5,22 +5,55 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Only final releases are listed; `-rc.N` pre-releases fold into their final version.
 
-## [0.5.5](https://github.com/msaifmfz/iianka/compare/v0.5.4...v0.5.5) - 2026-11-01
+## [0.6.0](https://github.com/msaifmfz/iianka/compare/v0.5.8...v0.6.0) - 2026-12-08
 
 ### Added
 
 - Add quotation creation, saving, and Japanese quotation and itemized PDF previews/downloads ([#96](https://github.com/msaifmfz/iianka/issues/96))
+- Snapshot and migrate automatically during activation (opt-in) ([#108](https://github.com/msaifmfz/iianka/issues/108))
+- Add quotation PDF previews and company seal ([#115](https://github.com/msaifmfz/iianka/issues/115))
+- Deactivate company user accounts without deleting records ([#116](https://github.com/msaifmfz/iianka/issues/116))
+- Add internal unit costs to quotations ([#118](https://github.com/msaifmfz/iianka/issues/118))
 
 ### Changed
 
 - Refresh PHP and JavaScript dependencies and pin Devbox PHP 8.5 ([#97](https://github.com/msaifmfz/iianka/issues/97))
 - Upgrade ESLint 10, Babel 8, TypeScript 7, Lexical 0.53, and the Laravel Passkeys browser client 0.4 ([#98](https://github.com/msaifmfz/iianka/issues/98))
+- Add restic backups to Cloudflare R2 with restore runbook ([#107](https://github.com/msaifmfz/iianka/issues/107))
+- Add no-op migration to verify automatic deploy migration ([#109](https://github.com/msaifmfz/iianka/issues/109))
 
 ### Fixed
 
 - Preserve search-result scroll position when returning from the calendar and prevent interrupted navigation ([#98](https://github.com/msaifmfz/iianka/issues/98))
 - Prevent Safari stock-picker ResizeObserver errors ([#98](https://github.com/msaifmfz/iianka/issues/98))
 - Update Symfony MIME to resolve CVE-2026-45070 ([#94](https://github.com/msaifmfz/iianka/issues/94))
+- Repair production PDF previews and CRM geocoding results ([#100](https://github.com/msaifmfz/iianka/issues/100))
+- Disable unused Inertia SSR and deploy builds ([#103](https://github.com/msaifmfz/iianka/issues/103))
+- Harden artifact deploy launcher and recovery ([#104](https://github.com/msaifmfz/iianka/issues/104))
+- Start workers through a current-resolving entrypoint ([#105](https://github.com/msaifmfz/iianka/issues/105))
+- Create app files without world access (umask 0027) ([#106](https://github.com/msaifmfz/iianka/issues/106))
+- Start pre-migration snapshot without nested --pipe ([#110](https://github.com/msaifmfz/iianka/issues/110))
+- Update Composer dependencies with security advisories ([#114](https://github.com/msaifmfz/iianka/issues/114))
+- Restart quotation numbering by issue date ([#113](https://github.com/msaifmfz/iianka/issues/113))
+- Patch passkey dependency security advisories ([#119](https://github.com/msaifmfz/iianka/issues/119))
+
+## [0.5.8](https://github.com/msaifmfz/iianka/compare/v0.5.7...v0.5.8) - 2026-12-08
+
+### Security
+
+- Update Laravel, Symfony and passkey dependencies with security advisories
+
+## [0.5.7](https://github.com/msaifmfz/iianka/compare/v0.5.6...v0.5.7) - 2026-12-01
+
+### Fixed
+
+- Hide deactivated staff outside linked records
+
+## [0.5.6](https://github.com/msaifmfz/iianka/compare/v0.5.4...v0.5.6) - 2026-11-30
+
+### Added
+
+- Deactivate company user accounts without deleting records
 
 ## [0.5.4](https://github.com/msaifmfz/iianka/compare/v0.5.3...v0.5.4) - 2026-10-22
 
