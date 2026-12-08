@@ -21,6 +21,7 @@ import {
     update,
 } from '@/actions/App/Http/Controllers/QuotationController';
 import FormField from '@/components/form-field';
+import InternalPricingCard from '@/components/quotations/internal-pricing-card';
 import ItemEditor from '@/components/quotations/item-editor';
 import PdfPreview from '@/components/quotations/pdf-preview';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,7 @@ import type {
     QuotationCalculation,
     QuotationInput,
     QuotationItem,
+    QuotationPreviewCalculation,
 } from '@/types/quotation';
 
 type Props = {
@@ -47,7 +49,7 @@ type Props = {
 };
 type PreviewState = {
     key: string;
-    calculation?: QuotationCalculation;
+    calculation?: QuotationPreviewCalculation;
     errors?: Record<string, string>;
     message?: string;
 };
@@ -121,7 +123,7 @@ export default function QuotationForm({
                 if (!controller.signal.aborted) {
                     const result = JSON.parse(
                         response.data,
-                    ) as QuotationCalculation;
+                    ) as QuotationPreviewCalculation;
                     setLastCalculation(result);
                     setPreviewState({ key: payload, calculation: result });
                 }
@@ -436,8 +438,11 @@ export default function QuotationForm({
                                 const line = calculation?.lines[i];
                                 const itemErrors = Object.fromEntries(
                                     Object.entries(errors)
-                                        .filter(([key]) =>
-                                            key.startsWith(`items.${i}.`),
+                                        .filter(
+                                            ([key]) =>
+                                                key.startsWith(`items.${i}.`) &&
+                                                key !==
+                                                    `items.${i}.internal_unit_price`,
                                         )
                                         .map(([key, value]) => [
                                             key.slice(`items.${i}.`.length),
@@ -775,8 +780,8 @@ export default function QuotationForm({
                             </FormField>
                         </section>
                     </div>
-                    <aside className="space-y-4 xl:sticky xl:top-6">
-                        <div className="space-y-5 rounded-xl border bg-card p-5 shadow-sm">
+                    <aside className="space-y-4">
+                        <div className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
                             <div className="flex items-center justify-between">
                                 <h2 className="font-semibold">見積金額</h2>
                                 <span className="rounded bg-muted px-2 py-1 text-xs">
@@ -856,16 +861,14 @@ export default function QuotationForm({
                                     </div>
                                 )}
                             </dl>
-                            <div className="min-h-20">
-                                {calculation?.warnings.map((warning) => (
-                                    <p
-                                        key={warning}
-                                        className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                                    >
-                                        {warning}
-                                    </p>
-                                ))}
-                            </div>
+                            {calculation?.warnings.map((warning) => (
+                                <p
+                                    key={warning}
+                                    className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                                >
+                                    {warning}
+                                </p>
+                            ))}
                             {current?.message && (
                                 <div
                                     role="alert"
@@ -899,31 +902,43 @@ export default function QuotationForm({
                                         ))}
                                 </div>
                             )}
-                            <Button
-                                type="submit"
-                                className="w-full"
-                                disabled={form.processing || !canIssue}
-                            >
-                                <Save className="size-4" />
-                                {form.processing ? '保存中…' : '見積を発行'}
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                className="w-full"
-                                disabled={form.processing || !canIssue}
-                                onClick={() =>
-                                    setPdfInput(structuredClone(form.data))
-                                }
-                            >
-                                <FileText className="size-4" />
-                                PDFを確認
-                            </Button>
+                            <div className="grid gap-2">
+                                <Button
+                                    type="submit"
+                                    disabled={form.processing || !canIssue}
+                                >
+                                    <Save className="size-4" />
+                                    {form.processing ? '保存中…' : '見積を発行'}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={form.processing || !canIssue}
+                                    onClick={() =>
+                                        setPdfInput(structuredClone(form.data))
+                                    }
+                                >
+                                    <FileText className="size-4" />
+                                    PDFを確認
+                                </Button>
+                            </div>
                             <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
                                 <FileText className="mt-0.5 size-4 shrink-0" />
                                 必要事項を入力するとPDFを確認できます。「見積を発行」で保存し、一覧からダウンロードできます。
                             </p>
                         </div>
+                        <InternalPricingCard
+                            items={form.data.items}
+                            catalog={catalog}
+                            errors={errors}
+                            pricing={current?.calculation?.internal_pricing}
+                            onChange={(index, value) =>
+                                changeItem(index, {
+                                    ...form.data.items[index],
+                                    internal_unit_price: value,
+                                })
+                            }
+                        />
                     </aside>
                 </div>
             </form>

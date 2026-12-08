@@ -65,6 +65,7 @@ export default function ItemEditor({
                                 mode: e.target.value as QuotationItem['mode'],
                                 quantity: item.quantity,
                                 note: item.note,
+                                internal_unit_price: item.internal_unit_price,
                             })
                         }
                     >
@@ -82,6 +83,7 @@ export default function ItemEditor({
                                 catalog_id: p.id,
                                 quantity: item.quantity,
                                 note: item.note,
+                                internal_unit_price: item.internal_unit_price,
                             })
                         }
                     />

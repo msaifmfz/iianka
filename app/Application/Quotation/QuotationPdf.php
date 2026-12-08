@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Quotation;
 
 use App\Models\Quotation;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\HtmlString;
 use Mpdf\Config\ConfigVariables;
@@ -34,8 +35,17 @@ class QuotationPdf
         $pdf->SetTitle(($document === 'quotation' ? '御見積書 ' : '内訳明細書 ').$quotation->number);
         $pdf->SetAuthor($quotation->issuer['name']);
         $pdf->SetHTMLFooter('<div style="font-size:8pt;text-align:right;color:#666">'.e($quotation->number).'　{PAGENO} / {nbpg}</div>');
+        $calculation = $quotation->calculation;
         $pdf->WriteHTML(view('quotations.pdf', [
-            'quote' => $quotation, 'document' => $document, 'preview' => $preview,
+            'number' => $quotation->number,
+            'issuedOn' => $quotation->issued_on,
+            'issuer' => Arr::only($quotation->issuer, ['name', 'address', 'telephone', 'fax', 'registration_number']),
+            'input' => Arr::only($quotation->input, ['client_name', 'project_name', 'delivery_location', 'person_in_charge', 'category', 'minimum_charge', 'notes']),
+            'calculation' => [
+                ...Arr::only($calculation, ['display_mode', 'total', 'subtotal', 'small_job_charge', 'holiday_charge', 'expenses', 'net', 'rounding_policy']),
+                'lines' => array_map(fn (array $line): array => Arr::only($line, ['name', 'specification', 'quantity', 'unit', 'unit_price', 'amount', 'note']), $calculation['lines']),
+            ],
+            'document' => $document, 'preview' => $preview,
             'money' => self::money(...),
         ])->render());
 

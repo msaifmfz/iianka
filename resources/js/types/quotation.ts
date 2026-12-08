@@ -37,6 +37,7 @@ export type QuotationItem = {
     processing_mode: 'auto' | 'none' | 'manual';
     processing_fee: string;
     note: string;
+    internal_unit_price?: string | null;
 };
 export type QuotationInput = {
     version: number;
@@ -83,6 +84,17 @@ export type QuotationCalculation = {
     net: string | null;
     display_mode: 'detail' | 'lump_sum';
     warnings: string[];
+};
+export type QuotationLinePricing = {
+    unit_difference: string;
+    line_difference: string;
+    discount_rate: string | null;
+};
+export type QuotationPreviewCalculation = QuotationCalculation & {
+    internal_pricing?: {
+        lines: (QuotationLinePricing | null)[];
+        net_below_cost: boolean;
+    };
 };
 export type Quotation = {
     id: number;
