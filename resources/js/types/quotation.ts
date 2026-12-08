@@ -88,7 +88,6 @@ export type QuotationCalculation = {
 export type QuotationLinePricing = {
     unit_difference: string;
     line_difference: string;
-    discount_rate: string | null;
 };
 export type QuotationPreviewCalculation = QuotationCalculation & {
     internal_pricing?: {

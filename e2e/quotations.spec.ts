@@ -74,7 +74,7 @@ test('creates a quotation with item-aware inputs and downloads both Japanese PDF
         page.locator('aside').getByText('¥15,000', { exact: true }).first(),
     ).toBeVisible();
     await expect(internalPrice).toHaveValue('145');
-    await expect(page.getByText('値引き余地 ¥5／単位（3.33%）')).toBeVisible();
+    await expect(page.getByText('利益 ¥5／単位')).toBeVisible();
     await expect(
         page.getByRole('button', { name: '見積を発行' }),
     ).toBeEnabled();

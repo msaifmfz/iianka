@@ -14,6 +14,7 @@ Only final releases are listed; `-rc.N` pre-releases fold into their final versi
 - Add quotation PDF previews and company seal ([#115](https://github.com/msaifmfz/iianka/issues/115))
 - Deactivate company user accounts without deleting records ([#116](https://github.com/msaifmfz/iianka/issues/116))
 - Add internal unit costs to quotations ([#118](https://github.com/msaifmfz/iianka/issues/118))
+- Keep quotation totals in view while scrolling and show internal pricing as profit ([#123](https://github.com/msaifmfz/iianka/issues/123))
 
 ### Changed
 
@@ -36,6 +37,7 @@ Only final releases are listed; `-rc.N` pre-releases fold into their final versi
 - Update Composer dependencies with security advisories ([#114](https://github.com/msaifmfz/iianka/issues/114))
 - Restart quotation numbering by issue date ([#113](https://github.com/msaifmfz/iianka/issues/113))
 - Patch passkey dependency security advisories ([#119](https://github.com/msaifmfz/iianka/issues/119))
+- Patch dev npm dependencies with security advisories ([#122](https://github.com/msaifmfz/iianka/issues/122))
 
 ## [0.5.8](https://github.com/msaifmfz/iianka/compare/v0.5.7...v0.5.8) - 2026-12-08
 

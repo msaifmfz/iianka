@@ -77,7 +77,7 @@ class QuotationCalculator
     /**
      * @param  list<array<string, mixed>>  $items
      * @param  array<string, mixed>  $calculation
-     * @return array{lines: list<array{unit_difference: string, line_difference: string, discount_rate: ?string}|null>, net_below_cost: bool}
+     * @return array{lines: list<array{unit_difference: string, line_difference: string}|null>, net_below_cost: bool}
      */
     public function internalPricing(array $items, array $calculation): array
     {
@@ -103,9 +103,6 @@ class QuotationCalculator
             $lines[] = [
                 'unit_difference' => (string) $unitDifference,
                 'line_difference' => (string) BigDecimal::of($line['amount'])->minus($lineCost),
-                'discount_rate' => $unitDifference->isPositive()
-                    ? (string) $unitDifference->multipliedBy(100)->dividedBy($unitPrice, 2, RoundingMode::Down)
-                    : null,
             ];
         }
 
