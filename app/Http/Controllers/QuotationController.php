@@ -13,6 +13,7 @@ use App\Services\BusinessDate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -71,7 +72,13 @@ class QuotationController extends Controller
 
     public function preview(SaveQuotationRequest $request, ?Quotation $quotation = null): JsonResponse
     {
-        return response()->json($this->calculator->calculate($request->validated(), array_replace($this->catalog->indexed(), $quotation->catalog_snapshot ?? [])));
+        $input = $request->validated();
+        $calculation = $this->calculator->calculate($input, array_replace($this->catalog->indexed(), $quotation->catalog_snapshot ?? []));
+
+        return response()->json([
+            ...$calculation,
+            'internal_pricing' => $this->calculator->internalPricing($input['items'], $calculation),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function previewPdf(SaveQuotationRequest $request, QuotationPdf $pdf, string $document, ?Quotation $quotation = null): JsonResponse
@@ -134,7 +141,13 @@ class QuotationController extends Controller
     {
         Gate::authorize('view-all-content');
 
-        return Inertia::render('quotations/show', ['quotation' => $quotation, 'canManage' => $request->user()?->canManageContent() === true]);
+        return Inertia::render('quotations/show', [
+            'quotation' => [
+                ...$quotation->only(['id', 'number', 'client_name', 'project_name', 'calculation']),
+                'input' => Arr::only($quotation->input, ['issued_on', 'person_in_charge', 'delivery_location', 'notes']),
+            ],
+            'canManage' => $request->user()?->canManageContent() === true,
+        ]);
     }
 
     /** @param array<string, mixed> $input

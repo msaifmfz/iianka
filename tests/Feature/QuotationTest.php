@@ -8,6 +8,7 @@ use App\Domain\Quotation\QuotationCalculator;
 use App\Models\Quotation;
 use App\Models\User;
 use App\UserRole;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -105,6 +106,85 @@ test('preview uses the same calculation without saving', function (): void {
     $this->assertDatabaseCount('quotations', 0);
 });
 
+test('internal unit prices persist in the editor and flag discounts against the quoted price', function (): void {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Editor]));
+    $input = quotationRequestFixture();
+    $item = [...$input['items'][0], 'mode' => 'free', 'free_name' => '納品材料', 'free_unit' => '本', 'free_price' => '1200', 'quantity' => '10', 'internal_unit_price' => '900'];
+    $input['items'] = [$item, [...$item, 'internal_unit_price' => null], [...$item, 'free_price' => '900'], [...$item, 'free_price' => '800']];
+    $input['delivery_location'] = '栗東倉庫';
+    $input['notes'] = '納品前にご連絡ください。';
+    $input['net_enabled'] = true;
+    $input['net_multiplier'] = '0.5';
+
+    $this->postJson(route('quotations.preview'), $input)->assertOk()
+        ->assertJsonPath('internal_pricing.lines.0', ['unit_difference' => '300', 'line_difference' => '3000', 'discount_rate' => '25.00'])
+        ->assertJsonPath('internal_pricing.lines.1', null)
+        ->assertJsonPath('internal_pricing.lines.2.unit_difference', '0')
+        ->assertJsonPath('internal_pricing.lines.2.discount_rate', null)
+        ->assertJsonPath('internal_pricing.lines.3.unit_difference', '-100')
+        ->assertJsonPath('internal_pricing.lines.3.discount_rate', null)
+        ->assertJsonPath('internal_pricing.net_below_cost', false);
+
+    $this->post(route('quotations.store'), $input)->assertRedirect();
+    $quote = Quotation::query()->sole();
+    expect($quote->input['items'][0]['internal_unit_price'])->toBe('900');
+    $input['items'][0]['free_price'] = '1300';
+    $input['items'][1]['internal_unit_price'] = '0';
+    $this->put(route('quotations.update', $quote), [...$input, 'version' => $quote->version])->assertRedirect();
+
+    $this->get(route('quotations.edit', $quote))->assertInertia(fn (Assert $page): Assert => $page
+        ->where('quotation.input.items.0.internal_unit_price', '900')
+        ->where('quotation.input.items.0.free_price', '1300'));
+    $this->postJson(route('quotations.preview', $quote), $input)->assertOk()
+        ->assertJsonPath('internal_pricing.lines.0.unit_difference', '400')
+        ->assertJsonPath('internal_pricing.lines.1.discount_rate', '100.00')
+        ->assertJsonPath('internal_pricing.net_below_cost', true);
+
+    $this->actingAs(User::factory()->create(['role' => UserRole::Viewer]))
+        ->get(route('quotations.show', $quote))->assertInertia(fn (Assert $page): Assert => $page
+        ->where('quotation.id', $quote->id)->where('quotation.number', $quote->number)
+        ->where('quotation.client_name', $input['client_name'])->where('quotation.project_name', $input['project_name'])
+        ->where('quotation.input', Arr::only($input, ['issued_on', 'person_in_charge', 'delivery_location', 'notes']))
+        ->missing('quotation.calculation.internal_pricing'));
+});
+
+test('internal pricing uses the final quoted unit price and rounds discount rates down', function (): void {
+    $input = quotationRequestFixture();
+    $input['items'][0]['internal_unit_price'] = '145.37';
+
+    $this->actingAs(User::factory()->create(['role' => UserRole::Editor]))
+        ->postJson(route('quotations.preview'), $input)->assertOk()
+        ->assertJsonPath('lines.0.unit_price', '150')
+        ->assertJsonPath('internal_pricing.lines.0', ['unit_difference' => '4.63', 'line_difference' => '463', 'discount_rate' => '3.08']);
+});
+
+test('internal pricing flags NET only when enabled and below the rounded cost of all lines', function (): void {
+    $this->actingAs(User::factory()->create(['role' => UserRole::Editor]));
+    $input = quotationRequestFixture();
+    $item = [...$input['items'][0], 'mode' => 'free', 'free_name' => '納品材料', 'free_unit' => '本', 'free_price' => '100', 'quantity' => '1', 'internal_unit_price' => '90.50'];
+    $input['items'] = [$item, $item];
+
+    $this->postJson(route('quotations.preview'), $input)->assertOk()
+        ->assertJsonPath('net', null)->assertJsonPath('internal_pricing.net_below_cost', false);
+
+    $input['net_enabled'] = true;
+    $this->postJson(route('quotations.preview'), [...$input, 'net_multiplier' => '0.91'])->assertOk()
+        ->assertJsonPath('net', '182')->assertJsonPath('internal_pricing.net_below_cost', false);
+    $this->postJson(route('quotations.preview'), [...$input, 'net_multiplier' => '0.905'])->assertOk()
+        ->assertJsonPath('net', '181')->assertJsonPath('internal_pricing.net_below_cost', true);
+});
+
+test('internal unit prices must be non-negative amounts with at most two decimal places', function (string $price): void {
+    $input = quotationRequestFixture();
+    $input['items'][0]['internal_unit_price'] = $price;
+
+    $response = $this->actingAs(User::factory()->create(['role' => UserRole::Editor]))
+        ->postJson(route('quotations.store'), $input)->assertUnprocessable()
+        ->assertJsonValidationErrors('items.0.internal_unit_price');
+
+    expect($response->json('message'))->toContain('単価（社内用）');
+})->with(['-1', '12.345', '10000001']);
+
 test('fractional rates preview and persist the same whole yen charges', function (): void {
     $editor = User::factory()->create(['role' => UserRole::Editor]);
     $input = quotationRequestFixture();
@@ -126,7 +206,7 @@ test('fractional rates preview and persist the same whole yen charges', function
         ->assertRedirect()->assertInertiaFlash('toast.type', 'success');
 
     $quote = Quotation::query()->sole();
-    expect($quote->calculation)->toBe($preview->json());
+    expect($quote->calculation)->toBe(Arr::except($preview->json(), ['internal_pricing']));
     expect($quote->input['items'][0])->toMatchArray(['free_price' => '123.45', 'quantity' => '2.5']);
     expect($quote->input['expenses'])->toBe('12.5');
     $this->assertDatabaseHas('audit_logs', ['event' => 'quotations.created', 'subject_type' => Quotation::class, 'subject_id' => (string) $quote->id, 'actor_user_id' => $editor->id]);
@@ -137,15 +217,16 @@ test('fractional rates preview and persist the same whole yen charges', function
 
 test('PDF previews and issued documents show the same rounded charges and precise unit rate', function (string $document): void {
     $input = quotationRequestFixture();
-    $input['items'][0] = [...$input['items'][0], 'mode' => 'free', 'free_name' => '納品材料', 'free_unit' => '本', 'free_price' => '123.45', 'quantity' => '2.5'];
+    $input['items'][0] = [...$input['items'][0], 'mode' => 'free', 'free_name' => '納品材料', 'free_unit' => '本', 'free_price' => '123.45', 'quantity' => '2.5', 'internal_unit_price' => '876.54'];
     $input['expenses'] = '12.5';
+    $input['delivery_location'] = '栗東倉庫';
+    $input['notes'] = '納品前にご連絡ください。';
     $this->actingAs(User::factory()->create(['role' => UserRole::Editor]));
 
     $preview = $this->postJson(route('quotations.pdf-preview', ['document' => $document]), $input)->assertOk();
     $previewParser = new PdfParser(StreamReader::createByString(base64_decode($preview->json('pdf'), true)));
     $previewText = implode('', array_column(quotationPdfTextRuns($previewParser, 1), 'text'));
-    expect($previewText)->toContain('123.45', '309', '￥322', '明細金額・諸経費は1円未満を四捨五入しています。');
-    expect($previewText)->not->toContain('308.625');
+    expect($previewText)->toContain('123.45', '309', '￥322', '明細金額・諸経費は1円未満を四捨五入しています。', $input['delivery_location'], $input['notes']);
     $this->assertDatabaseCount('quotations', 0);
 
     $this->post(route('quotations.store'), $input)->assertRedirect();
@@ -153,8 +234,16 @@ test('PDF previews and issued documents show the same rounded charges and precis
     $download = $this->get(route('quotations.pdf', [$quote, $document]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     $savedParser = new PdfParser(StreamReader::createByString($download->getContent()));
     $savedText = implode('', array_column(quotationPdfTextRuns($savedParser, 1), 'text'));
-    expect($savedText)->toContain('123.45', '309', '￥322', '明細金額・諸経費は1円未満を四捨五入しています。');
-    expect($savedText)->not->toContain('308.625');
+    expect($savedText)->toContain('123.45', '309', '￥322', '明細金額・諸経費は1円未満を四捨五入しています。', $input['delivery_location'], $input['notes']);
+
+    foreach ([$previewParser, $savedParser] as $parser) {
+        foreach (range(1, new PdfReader($parser)->getPageCount()) as $page) {
+            $text = implode('', array_column(quotationPdfTextRuns($parser, $page), 'text'));
+            foreach (['308.625', '876.54', '単価（社内用）'] as $excludedText) {
+                expect($text)->not->toContain($excludedText);
+            }
+        }
+    }
 })->with(['quotation', 'breakdown']);
 
 test('legacy fractional snapshots remain exact until an explicit revision adopts whole yen rounding', function (string $document): void {
@@ -485,7 +574,10 @@ test('the PDF view escapes input and includes explicit charges and all thirty li
     $input['notes'] = '<script>alert(1)</script>';
     $quote->input = $input;
     $quote->calculation = (new QuotationCalculator)->calculate($input, app(QuotationCatalog::class)->indexed());
-    $html = view('quotations.pdf', ['quote' => $quote, 'document' => 'breakdown', 'money' => QuotationPdf::money(...)])->render();
+    $html = view('quotations.pdf', [
+        'number' => $quote->number, 'issuedOn' => $quote->issued_on, 'issuer' => $quote->issuer,
+        'input' => $input, 'calculation' => $quote->calculation, 'document' => 'breakdown', 'money' => QuotationPdf::money(...),
+    ])->render();
     expect($html)->not->toContain('<img src=', '<script>');
     $html = str_replace("\u{200B}", '', $html);
     expect(substr_count($html, '有効長=300L'))->toBe(30);

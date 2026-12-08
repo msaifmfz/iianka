@@ -31,8 +31,6 @@ table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 </style></head>
 <body>
 @php
-    $input = $quote->input;
-    $calculation = $quote->calculation;
     $text = \App\Application\Quotation\QuotationPdf::text(...);
     $isCover = $document === 'quotation';
     $lump = $isCover && $calculation['display_mode'] === 'lump_sum';
@@ -46,11 +44,11 @@ table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     @if(!$loop->first)<pagebreak />@endif
     <h1>{{ $isCover ? '御見積書' : '内訳明細書' }}</h1>
     @if($preview ?? false)<p class="muted">プレビュー（未発行・入力内容は保存されません）</p>@endif
-    <p class="right muted">見積番号：{{ $quote->number }}　　作成日：{{ $quote->issued_on->format('Y年m月d日') }}</p>
+    <p class="right muted">見積番号：{{ $number }}　　作成日：{{ $issuedOn->format('Y年m月d日') }}</p>
     <table class="meta"><tr>
         <td style="width:55%"><p class="recipient">{{ $text($input['client_name']) }} 御中</p><p>工事名：{{ $text($input['project_name']) }}</p><p>引渡場所：{{ $text(($input['delivery_location'] ?? '') ?: $input['project_name']) }}</p>
         @if($isCover)<p class="muted">下記の通り御見積り申し上げます。<br>何卒ご用命の程御願い申し上げます。</p>@endif</td>
-        <td style="width:45%" class="issuer right"><p class="company">{{ $text($quote->issuer['name']) }}</p><p class="muted">{{ $text($quote->issuer['address']) }}<br>TEL {{ $text($quote->issuer['telephone']) }}　FAX {{ $text($quote->issuer['fax']) }}<br>登録番号 {{ $text($quote->issuer['registration_number']) }}<br>担当：{{ $text($input['person_in_charge']) }}</p></td>
+        <td style="width:45%" class="issuer right"><p class="company">{{ $text($issuer['name']) }}</p><p class="muted">{{ $text($issuer['address']) }}<br>TEL {{ $text($issuer['telephone']) }}　FAX {{ $text($issuer['fax']) }}<br>登録番号 {{ $text($issuer['registration_number']) }}<br>担当：{{ $text($input['person_in_charge']) }}</p></td>
     </tr></table>
     @if($isCover)
         <div class="amount"><span>御見積金額　</span>￥{{ $money($calculation['total']) }} <span>（税別）</span></div>

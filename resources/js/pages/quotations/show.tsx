@@ -14,7 +14,15 @@ export default function QuotationShow({
     quotation: q,
     canManage,
 }: {
-    quotation: Quotation;
+    quotation: Pick<
+        Quotation,
+        'id' | 'number' | 'client_name' | 'project_name' | 'calculation'
+    > & {
+        input: Pick<
+            Quotation['input'],
+            'issued_on' | 'person_in_charge' | 'delivery_location' | 'notes'
+        >;
+    };
     canManage: boolean;
 }) {
     const c = q.calculation;

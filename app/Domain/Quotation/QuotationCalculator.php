@@ -74,6 +74,47 @@ class QuotationCalculator
         ];
     }
 
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @param  array<string, mixed>  $calculation
+     * @return array{lines: list<array{unit_difference: string, line_difference: string, discount_rate: ?string}|null>, net_below_cost: bool}
+     */
+    public function internalPricing(array $items, array $calculation): array
+    {
+        $lines = [];
+        $costTotal = BigDecimal::zero();
+        $allCostsEntered = true;
+
+        foreach ($items as $index => $item) {
+            if (($item['internal_unit_price'] ?? null) === null) {
+                $lines[] = null;
+                $allCostsEntered = false;
+
+                continue;
+            }
+
+            $line = $calculation['lines'][$index];
+            $cost = BigDecimal::of((string) $item['internal_unit_price']);
+            $unitPrice = BigDecimal::of($line['unit_price']);
+            $unitDifference = $unitPrice->minus($cost);
+            $lineCost = $cost->multipliedBy($line['quantity'])->toScale(0, RoundingMode::HalfUp);
+            $costTotal = $costTotal->plus($lineCost);
+
+            $lines[] = [
+                'unit_difference' => (string) $unitDifference,
+                'line_difference' => (string) BigDecimal::of($line['amount'])->minus($lineCost),
+                'discount_rate' => $unitDifference->isPositive()
+                    ? (string) $unitDifference->multipliedBy(100)->dividedBy($unitPrice, 2, RoundingMode::Down)
+                    : null,
+            ];
+        }
+
+        return [
+            'lines' => $lines,
+            'net_below_cost' => $allCostsEntered && $calculation['net'] !== null && $costTotal->isGreaterThan($calculation['net']),
+        ];
+    }
+
     /** @param array<string, mixed> $item
      * @param  array<string, array<string, mixed>>  $catalog
      * @return array<string, mixed>

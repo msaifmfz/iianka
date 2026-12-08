@@ -54,11 +54,27 @@ test('creates a quotation with item-aware inputs and downloads both Japanese PDF
     await page.getByLabel(/^工事名/).fill('栗東倉庫 アンカー取付工事');
     await selectItem(page, '0001');
     await page.getByLabel(/^数量（本）/).fill('100');
+    const internalPricingCard = page.getByRole('region', {
+        name: '単価（社内用）',
+    });
+    await expect(page.locator('aside > :first-child')).toContainText(
+        '見積金額',
+    );
+    await expect(page.locator('aside > :nth-child(2)')).toContainText(
+        '単価（社内用）',
+    );
+    const internalPrice = internalPricingCard.getByRole('spinbutton');
+    await internalPrice.fill('145');
+    await expect(
+        internalPricingCard.getByText(/^単価を下回っています/),
+    ).toBeVisible();
     await page.getByLabel('施工寸法（mm）', { exact: true }).fill('300');
     await page.getByLabel('デッキ貫通', { exact: true }).check();
     await expect(
         page.locator('aside').getByText('¥15,000', { exact: true }).first(),
     ).toBeVisible();
+    await expect(internalPrice).toHaveValue('145');
+    await expect(page.getByText('値引き余地 ¥5／単位（3.33%）')).toBeVisible();
     await expect(
         page.getByRole('button', { name: '見積を発行' }),
     ).toBeEnabled();
@@ -174,6 +190,16 @@ test('creates a quotation with item-aware inputs and downloads both Japanese PDF
         page.getByLabel('施工寸法（mm）', { exact: true }),
     ).toHaveValue('300');
     await expect(page.getByLabel('デッキ貫通', { exact: true })).toBeChecked();
+    await expect(internalPrice).toHaveValue('145');
+
+    await page.getByRole('button', { name: '項目を追加' }).first().click();
+    await expect(internalPrice).toHaveCount(2);
+    await expect(internalPrice.nth(1)).toHaveValue('');
+    await internalPrice.nth(1).fill('1000');
+    await expect(internalPrice.first()).toHaveValue('145');
+    await page.getByRole('button', { name: '項目2を上へ' }).click();
+    await expect(internalPrice.first()).toHaveValue('1000');
+    await expect(internalPrice.nth(1)).toHaveValue('145');
 });
 
 test('previews saved PDFs from the quotation list and detail page', async ({
