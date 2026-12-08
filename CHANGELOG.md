@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Only final releases are listed; `-rc.N` pre-releases fold into their final version.
 
+## [0.5.8](https://github.com/msaifmfz/iianka/compare/v0.5.7...v0.5.8) - 2026-12-08
+
+### Security
+
+- Update Laravel, Symfony and passkey dependencies with security advisories
+
 ## [0.5.7](https://github.com/msaifmfz/iianka/compare/v0.5.6...v0.5.7) - 2026-12-01
 
 ### Fixed
