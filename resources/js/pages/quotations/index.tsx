@@ -1,10 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Download, FileText, Plus, Search } from 'lucide-react';
+import { Calculator, Download, FileText, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import {
     create,
     index,
     show,
+    unitPrices,
 } from '@/actions/App/Http/Controllers/QuotationController';
 import quotationPdf from '@/actions/App/Http/Controllers/QuotationPdfController';
 import { SavedPdfPreviewButton } from '@/components/quotations/pdf-preview';
@@ -111,6 +112,14 @@ export default function QuotationIndex({
                                 </div>
                             </Link>
                             <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
+                                {canManage && (
+                                    <Button asChild variant="outline" size="sm">
+                                        <Link href={unitPrices(quote.id)}>
+                                            <Calculator className="size-4" />
+                                            単価確認
+                                        </Link>
+                                    </Button>
+                                )}
                                 <SavedPdfPreviewButton
                                     quotationId={quote.id}
                                     size="sm"

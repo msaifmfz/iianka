@@ -1,11 +1,13 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, Download, Pencil } from 'lucide-react';
+import { ArrowLeft, Calculator, Download, Pencil } from 'lucide-react';
 import {
     edit,
     index,
+    unitPrices,
 } from '@/actions/App/Http/Controllers/QuotationController';
 import quotationPdf from '@/actions/App/Http/Controllers/QuotationPdfController';
 import { SavedPdfPreviewButton } from '@/components/quotations/pdf-preview';
+import QuotationBreakdown from '@/components/quotations/quotation-breakdown';
 import { Button } from '@/components/ui/button';
 import { yen } from '@/lib/quotation';
 import type { Quotation } from '@/types/quotation';
@@ -81,6 +83,14 @@ export default function QuotationShow({
                     </div>
                     <div className="flex flex-wrap gap-3">
                         <SavedPdfPreviewButton quotationId={q.id} />
+                        {canManage && (
+                            <Button asChild variant="outline">
+                                <Link href={unitPrices(q.id)}>
+                                    <Calculator className="size-4" />
+                                    単価確認
+                                </Link>
+                            </Button>
+                        )}
                         <Button asChild variant="outline">
                             <a
                                 href={quotationPdf.url({
@@ -128,84 +138,7 @@ export default function QuotationShow({
                         </div>
                     ))}
                 </dl>
-                <section className="overflow-hidden rounded-xl border bg-card">
-                    <h2 className="border-b p-5 font-semibold">
-                        内訳明細{' '}
-                        <span className="text-sm font-normal text-muted-foreground">
-                            {c.lines.length}件
-                        </span>
-                    </h2>
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[700px] text-sm">
-                            <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
-                                <tr>
-                                    {[
-                                        '品名・規格',
-                                        '数量',
-                                        '単価',
-                                        '金額',
-                                        '備考',
-                                    ].map((label) => (
-                                        <th
-                                            key={label}
-                                            className="p-4 font-medium"
-                                        >
-                                            {label}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {c.lines.map((line) => (
-                                    <tr
-                                        key={line.position}
-                                        className="border-t"
-                                    >
-                                        <td className="p-4">
-                                            <span className="font-medium">
-                                                {line.name}
-                                            </span>
-                                            <span className="mt-1 block text-xs text-muted-foreground">
-                                                {line.specification}
-                                            </span>
-                                        </td>
-                                        <td className="p-4 whitespace-nowrap">
-                                            {Number(line.quantity)} {line.unit}
-                                        </td>
-                                        <td className="p-4 whitespace-nowrap tabular-nums">
-                                            {yen(line.unit_price)}
-                                        </td>
-                                        <td className="p-4 font-medium whitespace-nowrap tabular-nums">
-                                            {yen(line.amount)}
-                                        </td>
-                                        <td className="max-w-xs p-4 text-xs leading-relaxed text-muted-foreground">
-                                            {line.note}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    <dl className="ml-auto max-w-sm space-y-3 border-t p-5 text-sm">
-                        {[
-                            ['明細合計', c.subtotal],
-                            ['少量施工加算', c.small_job_charge],
-                            ['休日加算', c.holiday_charge],
-                            ['交通費・諸経費', c.expenses],
-                            ['合計（税別）', c.total],
-                        ].map(([label, value]) => (
-                            <div
-                                key={label}
-                                className="flex justify-between gap-4"
-                            >
-                                <dt>{label}</dt>
-                                <dd className="font-medium tabular-nums">
-                                    {yen(value)}
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                </section>
+                <QuotationBreakdown calculation={c} />
                 {q.input.notes && (
                     <section className="rounded-xl border bg-card p-5">
                         <h2 className="mb-2 text-sm font-semibold">備考</h2>

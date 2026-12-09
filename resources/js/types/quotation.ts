@@ -38,6 +38,7 @@ export type QuotationItem = {
     processing_fee: string;
     note: string;
     internal_unit_price?: string | null;
+    internal_note?: string | null;
 };
 export type QuotationInput = {
     version: number;

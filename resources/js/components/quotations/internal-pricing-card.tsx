@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import FormField from '@/components/form-field';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { yen } from '@/lib/quotation';
 import { cn } from '@/lib/utils';
 import type {
@@ -26,7 +27,11 @@ export default function InternalPricingCard({
     errors: Record<string, string>;
     pricing: QuotationPreviewCalculation['internal_pricing'];
     subtotal?: string;
-    onChange: (index: number, value: string) => void;
+    onChange: (
+        index: number,
+        field: 'internal_unit_price' | 'internal_note',
+        value: string,
+    ) => void;
 }) {
     const id = useId();
     const hasCompletePricing =
@@ -110,6 +115,7 @@ export default function InternalPricingCard({
                               ? `${product.name} ${product.specification}`
                               : '品目未選択';
                     const error = errors[`items.${index}.internal_unit_price`];
+                    const noteError = errors[`items.${index}.internal_note`];
                     const line = pricing?.lines[index];
                     const belowCost = line && Number(line.unit_difference) < 0;
 
@@ -132,7 +138,11 @@ export default function InternalPricingCard({
                                     aria-invalid={Boolean(error)}
                                     value={item.internal_unit_price ?? ''}
                                     onChange={(event) =>
-                                        onChange(index, event.target.value)
+                                        onChange(
+                                            index,
+                                            'internal_unit_price',
+                                            event.target.value,
+                                        )
                                     }
                                 />
                             </FormField>
@@ -181,6 +191,21 @@ export default function InternalPricingCard({
                                     </p>
                                 ) : null}
                             </div>
+                            <FormField label="備考（社内用）" error={noteError}>
+                                <Textarea
+                                    rows={2}
+                                    maxLength={300}
+                                    aria-invalid={Boolean(noteError)}
+                                    value={item.internal_note ?? ''}
+                                    onChange={(event) =>
+                                        onChange(
+                                            index,
+                                            'internal_note',
+                                            event.target.value,
+                                        )
+                                    }
+                                />
+                            </FormField>
                         </li>
                     );
                 })}

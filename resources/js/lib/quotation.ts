@@ -32,5 +32,6 @@ export function blankQuotationItem(conditions: Conditions): QuotationItem {
         processing_fee: '',
         note: '',
         internal_unit_price: '',
+        internal_note: '',
     };
 }

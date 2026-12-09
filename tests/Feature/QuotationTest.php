@@ -35,11 +35,18 @@ test('guests cannot read or create quotations', function (): void {
     $this->assertDatabaseCount('quotations', 0);
 });
 
+test('guests cannot open the internal unit price review', function (): void {
+    $quote = Quotation::factory()->create();
+
+    $this->get(route('quotations.unit-prices', $quote))->assertRedirect(route('login'));
+});
+
 test('viewers can read but cannot create edit preview or update quotations', function (): void {
     $viewer = User::factory()->create(['role' => UserRole::Viewer]);
     $quote = Quotation::factory()->create();
     $this->actingAs($viewer)->get(route('quotations.index'))->assertOk();
     $this->get(route('quotations.show', $quote))->assertOk();
+    $this->get(route('quotations.unit-prices', $quote))->assertForbidden();
     $this->get(route('quotations.create'))->assertForbidden();
     $this->get(route('quotations.edit', $quote))->assertForbidden();
     $this->postJson(route('quotations.preview'), $quote->input)->assertForbidden();
@@ -106,11 +113,12 @@ test('preview uses the same calculation without saving', function (): void {
     $this->assertDatabaseCount('quotations', 0);
 });
 
-test('internal unit prices persist in the editor and flag discounts against the quoted price', function (): void {
+test('saved internal prices and remarks are available in the editor and in line order for review', function (): void {
     $this->actingAs(User::factory()->create(['role' => UserRole::Editor]));
     $input = quotationRequestFixture();
     $item = [...$input['items'][0], 'mode' => 'free', 'free_name' => '納品材料', 'free_unit' => '本', 'free_price' => '1200', 'quantity' => '10', 'internal_unit_price' => '900'];
     $input['items'] = [$item, [...$item, 'internal_unit_price' => null], [...$item, 'free_price' => '900'], [...$item, 'free_price' => '800']];
+    $input['items'][0]['internal_note'] = '仕入先に確認中';
     $input['delivery_location'] = '栗東倉庫';
     $input['notes'] = '納品前にご連絡ください。';
     $input['net_enabled'] = true;
@@ -126,13 +134,27 @@ test('internal unit prices persist in the editor and flag discounts against the 
     $this->post(route('quotations.store'), $input)->assertRedirect();
     $quote = Quotation::query()->sole();
     expect($quote->input['items'][0]['internal_unit_price'])->toBe('900');
+    expect($quote->input['items'][0]['internal_note'])->toBe('仕入先に確認中');
     $input['items'][0]['free_price'] = '1300';
+    $input['items'][0]['internal_note'] = '仕入先確認済み';
     $input['items'][1]['internal_unit_price'] = '0';
+    $input['items'][1]['internal_note'] = '在庫品を使用';
     $this->put(route('quotations.update', $quote), [...$input, 'version' => $quote->version])->assertRedirect();
 
     $this->get(route('quotations.edit', $quote))->assertInertia(fn (Assert $page): Assert => $page
         ->where('quotation.input.items.0.internal_unit_price', '900')
+        ->where('quotation.input.items.0.internal_note', '仕入先確認済み')
         ->where('quotation.input.items.0.free_price', '1300'));
+    $this->get(route('quotations.unit-prices', $quote))->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->component('quotations/unit-prices')
+        ->where('quotation.calculation.lines.0.unit_price', '1300')
+        ->where('internalPricing', [
+            ['unit_price' => '900', 'note' => '仕入先確認済み'],
+            ['unit_price' => '0', 'note' => '在庫品を使用'],
+            ['unit_price' => '900', 'note' => null],
+            ['unit_price' => '900', 'note' => null],
+        ])
+        ->missing('quotation.input'));
     $this->postJson(route('quotations.preview', $quote), $input)->assertOk()
         ->assertJsonPath('internal_pricing.lines.0.unit_difference', '400')
         ->assertJsonPath('internal_pricing.lines.1.unit_difference', '1200')
@@ -145,6 +167,30 @@ test('internal unit prices persist in the editor and flag discounts against the 
         ->where('quotation.input', Arr::only($input, ['issued_on', 'person_in_charge', 'delivery_location', 'notes']))
         ->missing('quotation.calculation.internal_pricing'));
 });
+
+test('older quotations without internal pricing still open in the review', function (): void {
+    $quote = Quotation::factory()->create();
+
+    $this->actingAs(User::factory()->create(['role' => UserRole::Editor]))
+        ->get(route('quotations.unit-prices', $quote))->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->has('quotation.calculation.lines', 1)
+            ->where('internalPricing', [['unit_price' => null, 'note' => null]]));
+});
+
+test('internal remarks must be text no longer than 300 characters', function (mixed $note): void {
+    $input = quotationRequestFixture();
+    $input['items'][0]['internal_note'] = $note;
+
+    $response = $this->actingAs(User::factory()->create(['role' => UserRole::Editor]))
+        ->postJson(route('quotations.preview'), $input)
+        ->assertJsonValidationErrors('items.0.internal_note');
+
+    expect($response->json('message'))->toContain('備考（社内用）');
+})->with([
+    'non-text' => [123],
+    'over 300 characters' => [str_repeat('あ', 301)],
+]);
 
 test('internal pricing uses the final quoted unit price', function (): void {
     $input = quotationRequestFixture();
@@ -216,6 +262,7 @@ test('fractional rates preview and persist the same whole yen charges', function
 test('PDF previews and issued documents show the same rounded charges and precise unit rate', function (string $document): void {
     $input = quotationRequestFixture();
     $input['items'][0] = [...$input['items'][0], 'mode' => 'free', 'free_name' => '納品材料', 'free_unit' => '本', 'free_price' => '123.45', 'quantity' => '2.5', 'internal_unit_price' => '876.54'];
+    $input['items'][0]['internal_note'] = '社内の仕入メモ';
     $input['expenses'] = '12.5';
     $input['delivery_location'] = '栗東倉庫';
     $input['notes'] = '納品前にご連絡ください。';
@@ -237,7 +284,7 @@ test('PDF previews and issued documents show the same rounded charges and precis
     foreach ([$previewParser, $savedParser] as $parser) {
         foreach (range(1, new PdfReader($parser)->getPageCount()) as $page) {
             $text = implode('', array_column(quotationPdfTextRuns($parser, $page), 'text'));
-            foreach (['308.625', '876.54', '単価（社内用）'] as $excludedText) {
+            foreach (['308.625', '876.54', '単価（社内用）', '社内の仕入メモ'] as $excludedText) {
                 expect($text)->not->toContain($excludedText);
             }
         }

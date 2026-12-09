@@ -15,7 +15,7 @@ table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     background-image: url('{{ resource_path('views/quotations/company-seal.png') }}');
     background-repeat: no-repeat;
     background-position: right top;
-    background-image-resolution: 360dpi;
+    background-image-resolution: 450dpi;
     background-image-opacity: 0.55;
 }
 .amount { background: #eef3f6; padding: 4mm; margin: 5mm 0; font-size: 18pt; }

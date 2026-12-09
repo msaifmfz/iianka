@@ -65,6 +65,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         ->whereIn('document', ['quotation', 'breakdown'])->name('quotations.pdf-preview');
     Route::get('quotations/{quotation}/pdf/{document}', QuotationPdfController::class)
         ->whereIn('document', ['quotation', 'breakdown'])->name('quotations.pdf');
+    Route::get('quotations/{quotation}/unit-prices', [QuotationController::class, 'unitPrices'])
+        ->name('quotations.unit-prices');
     Route::resource('quotations', QuotationController::class)->except('destroy');
     Route::get('schedule-search', ScheduleSearchController::class)
         ->name('schedule-search.index');
