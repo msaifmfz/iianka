@@ -44,6 +44,8 @@ import type {
     AttendanceStatus,
     ConstructionUser,
 } from '@/types';
+import type { ExportOrder } from './export-order-dialog';
+import ExportOrderDialog from './export-order-dialog';
 
 type AttendanceDay = {
     date: string;
@@ -74,6 +76,7 @@ type Props = {
         unmarked: number;
     };
     canManage: boolean;
+    exportOrder: ExportOrder | null;
 };
 
 type AttendanceForm = {
@@ -275,6 +278,7 @@ export default function AttendanceRecordIndex({
     userTotals,
     stats,
     canManage,
+    exportOrder,
 }: Props) {
     const recentResource = useRecentResource();
     const [selectedRecord, setSelectedRecord] =
@@ -402,6 +406,9 @@ export default function AttendanceRecordIndex({
                                 Excel出力
                             </a>
                         </Button>
+                        {canManage && exportOrder && (
+                            <ExportOrderDialog {...exportOrder} />
+                        )}
                         <Button asChild variant="outline">
                             <Link
                                 href={attendanceRecordIndex({

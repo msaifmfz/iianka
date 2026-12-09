@@ -4,8 +4,28 @@ use App\Models\AttendanceRecord;
 use App\Models\ConstructionSchedule;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * @param  TestResponse<Response>  $response
+ * @return array<int, array<int, mixed>>
+ */
+function attendanceExportRows(TestResponse $response): array
+{
+    $path = tempnam(sys_get_temp_dir(), 'attendance');
+    expect($path)->not->toBeFalse();
+
+    try {
+        file_put_contents($path, $response->streamedContent());
+
+        return IOFactory::createReader('Xlsx')->load($path)->getActiveSheet()->toArray();
+    } finally {
+        unlink($path);
+    }
+}
 
 test('attendance shows inactive staff only for periods with records and excludes their blank days from unmarked totals', function (): void {
     $viewer = User::factory()->create(['name' => 'Active']);
@@ -537,10 +557,7 @@ test('users can download the attendance period as an excel sheet', function (): 
     $response->assertOk()
         ->assertDownload('attendance_2025-12-21_2026-01-20.xlsx');
 
-    $path = tempnam(sys_get_temp_dir(), 'attendance').'.xlsx';
-    file_put_contents($path, $response->streamedContent());
-    $rows = IOFactory::load($path)->getActiveSheet()->toArray();
-    unlink($path);
+    $rows = attendanceExportRows($response);
 
     expect($rows)->toHaveCount(33)
         ->and($rows[0])->toBe(['氏名', null, 'Aoki', 'Baba'])
@@ -556,4 +573,116 @@ test('users can download the attendance period as an excel sheet', function (): 
 test('guests cannot download the attendance sheet', function (): void {
     $this->get(route('attendance-records.export'))
         ->assertRedirect(route('login'));
+});
+
+test('the shared excel order preserves attendance data and period eligibility across sessions and months', function (): void {
+    $editor = User::factory()->editor()->create(['name' => 'Endo']);
+    $viewer = User::factory()->create(['name' => 'Baba']);
+    $inactive = User::factory()->create(['name' => 'Chiba', 'deactivated_at' => '2026-06-01']);
+    $laterHidden = User::factory()->create(['name' => 'Goto']);
+    $laterDeleted = User::factory()->create(['name' => 'Hara']);
+    User::factory()->create(['name' => 'Ito', 'deactivated_at' => '2026-06-01']);
+    $month = ['month' => '2026-04-01'];
+    $nextMonth = ['month' => '2026-05-01'];
+    $index = route('attendance-records.index', $month);
+
+    AttendanceRecord::factory()->working()->create(['user_id' => $editor->id, 'work_date' => '2026-04-21']);
+    AttendanceRecord::factory()->leave()->create(['user_id' => $viewer->id, 'work_date' => '2026-04-21']);
+    AttendanceRecord::factory()->leave()->create(['user_id' => $inactive->id, 'work_date' => '2026-05-21']);
+    AttendanceRecord::factory()->working()->create(['user_id' => $laterHidden->id, 'work_date' => '2026-04-21']);
+
+    $this->actingAs($editor)->get($index)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('exportOrder.custom', false)
+        ->has('exportOrder.users', 5)
+        ->where('exportOrder.users.1.id', $inactive->id)
+    );
+    $this->from($index)
+        ->patch(route('attendance-records.export-order.update'), [
+            'ordered_ids' => [$laterDeleted->id, $editor->id, $laterHidden->id, $inactive->id, $viewer->id],
+        ])
+        ->assertRedirect($index);
+
+    $laterHidden->forceFill(['is_hidden_from_workers' => true])->save();
+    $laterDeleted->delete();
+    User::factory()->create(['name' => 'Fujita']);
+    User::factory()->create(['name' => 'Aoki']);
+
+    $this->get($index)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('users.0.name', 'Aoki')
+        ->where('users.1.id', $viewer->id)
+        ->where('users.2.id', $editor->id)
+        ->where('exportOrder.custom', true)
+        ->where('exportOrder.users.0.id', $editor->id)
+        ->where('exportOrder.users.1.id', $inactive->id)
+        ->where('exportOrder.users.2.id', $viewer->id)
+    );
+    $firstResponse = $this->get(route('attendance-records.export', $month))->assertOk();
+    $firstPeriodRows = attendanceExportRows($firstResponse);
+
+    expect($firstPeriodRows[0])->toBe(['氏名', null, 'Endo', 'Baba', 'Aoki', 'Fujita'])
+        ->and($firstPeriodRows[2])->toBe(['08/4/21/(火)', null, '出', '休', null, null]);
+
+    $this->flushSession()->actingAs($viewer);
+    $this->get(route('attendance-records.index', $nextMonth))->assertInertia(fn (Assert $page): Assert => $page
+        ->where('exportOrder', null)
+        ->has('users', 5)
+        ->where('users.2.id', $inactive->id)
+    );
+    $viewerResponse = $this->get(route('attendance-records.export', $month))->assertOk();
+    $nextResponse = $this->get(route('attendance-records.export', $nextMonth))->assertOk();
+    $nextPeriodRows = attendanceExportRows($nextResponse);
+
+    expect(attendanceExportRows($viewerResponse))->toBe($firstPeriodRows)
+        ->and($nextPeriodRows[0])->toBe(['氏名', null, 'Endo', 'Chiba', 'Baba', 'Aoki', 'Fujita'])
+        ->and($nextPeriodRows[2])->toBe(['08/5/21/(木)', null, null, '休', null, null, null]);
+});
+
+test('authorized staff can reset excel columns to name order without reordering the page', function (): void {
+    $admin = User::factory()->admin()->create(['name' => 'Endo']);
+    $worker = User::factory()->create(['name' => 'Aoki']);
+    $month = ['month' => '2026-04-01'];
+    $index = route('attendance-records.index', $month);
+    $export = route('attendance-records.export', $month);
+
+    $this->actingAs($admin)->from($index)
+        ->patch(route('attendance-records.export-order.update'), ['ordered_ids' => [$admin->id]])
+        ->assertRedirect($index);
+
+    expect(attendanceExportRows($this->get($export)->assertOk())[0])->toBe(['氏名', null, 'Endo', 'Aoki']);
+
+    $this->from($index)->delete(route('attendance-records.export-order.destroy'))->assertRedirect($index);
+    $this->get($index)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('users.0.id', $worker->id)
+        ->where('users.1.id', $admin->id)
+        ->where('exportOrder.custom', false)
+        ->where('exportOrder.users.0.id', $worker->id)
+    );
+
+    expect(attendanceExportRows($this->actingAs($worker)->get($export)->assertOk())[0])
+        ->toBe(['氏名', null, 'Aoki', 'Endo']);
+});
+
+test('invalid and unauthorized requests cannot change the shared excel order', function (): void {
+    $admin = User::factory()->admin()->create(['name' => 'Endo']);
+    $viewer = User::factory()->create(['name' => 'Aoki']);
+    $hidden = User::factory()->hiddenFromWorkers()->create();
+    $inactive = User::factory()->create(['deactivated_at' => '2026-05-01']);
+    $update = route('attendance-records.export-order.update');
+
+    $this->actingAs($admin)->patch($update, ['ordered_ids' => [$admin->id]])->assertRedirect();
+    $this->patch($update, ['ordered_ids' => [$viewer->id, (string) $viewer->id]])
+        ->assertInvalid(['ordered_ids.1']);
+    $this->patch($update, ['ordered_ids' => ['not-an-id']])->assertInvalid(['ordered_ids.0']);
+    $this->patch($update, ['ordered_ids' => [2 => $viewer->id]])->assertInvalid(['ordered_ids']);
+
+    foreach ([$inactive->id + 1, $hidden->id, $inactive->id] as $invalidId) {
+        $this->patch($update, ['ordered_ids' => [$invalidId]])->assertInvalid(['ordered_ids']);
+    }
+
+    $this->actingAs($viewer)->patch($update, ['ordered_ids' => [$viewer->id]])->assertForbidden();
+    $this->delete(route('attendance-records.export-order.destroy'))->assertForbidden();
+
+    $response = $this->get(route('attendance-records.export', ['month' => '2026-04-01']))->assertOk();
+
+    expect(attendanceExportRows($response)[0])->toBe(['氏名', null, 'Endo', 'Aoki']);
 });
