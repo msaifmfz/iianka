@@ -363,7 +363,7 @@ test('invalid item inputs cannot produce or persist a quotation', function (stri
     'zero quantity' => ['items.0.quantity', '0'], 'negative quantity' => ['items.0.quantity', '-1'],
     'non-numeric quantity' => ['items.0.quantity', 'abc'], 'unknown catalog' => ['items.0.catalog_id', 'unknown'],
     'impossible length' => ['items.0.length', '999'], 'negative rate' => ['items.0.rates.deck', '-20'],
-    'too many items' => ['items', array_fill(0, 31, [])], 'no items' => ['items', []],
+    'no items' => ['items', []],
 ]);
 
 test('a multiplier must be explicitly supplied and free entries need a price', function (): void {
@@ -547,7 +547,7 @@ test('quotation PDF caches are private and Japanese fonts work without a prewarm
 test('breakdown footers retain the quotation number and correct page counters on every page', function (): void {
     $quote = Quotation::factory()->make();
     $input = $quote->input;
-    $input['items'] = array_fill(0, 30, $input['items'][0]);
+    $input['items'] = array_fill(0, 31, $input['items'][0]);
     $quote->input = $input;
     $quote->calculation = (new QuotationCalculator)->calculate($input, app(QuotationCatalog::class)->indexed());
 

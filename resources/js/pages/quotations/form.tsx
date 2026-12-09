@@ -13,7 +13,7 @@ import {
     Save,
     Trash2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     index,
     preview,
@@ -81,15 +81,28 @@ export default function QuotationForm({
         items: [blankQuotationItem(conditions)],
         ...quotation?.input,
     });
-    const [selected, setSelected] = useState(0);
+    const [expandedItems, setExpandedItems] = useState(() =>
+        form.data.items.map((_, index) => index === 0),
+    );
+    const [itemIds, setItemIds] = useState(() =>
+        form.data.items.map((_, index) => index),
+    );
+    const nextItemId = useRef(itemIds.length);
     const [previewState, setPreviewState] = useState<PreviewState | null>(null);
     const [retry, setRetry] = useState(0);
     const payload = JSON.stringify(form.data);
     const current = previewState?.key === payload ? previewState : null;
-    const [lastCalculation, setLastCalculation] = useState<
-        QuotationCalculation | undefined
-    >(quotation?.calculation);
-    const calculation = current?.calculation ?? lastCalculation;
+    const [lastPreview, setLastPreview] = useState<{
+        calculation: QuotationCalculation | undefined;
+        itemIds: number[];
+    }>(() => ({ calculation: quotation?.calculation, itemIds }));
+    const calculation = current?.calculation ?? lastPreview.calculation;
+    const previousLines = new Map(
+        lastPreview.calculation?.lines.map((line, index) => [
+            lastPreview.itemIds[index],
+            line,
+        ]),
+    );
     const [pdfInput, setPdfInput] = useState<QuotationInput | null>(null);
     const canIssue =
         Boolean(current?.calculation) &&
@@ -124,7 +137,7 @@ export default function QuotationForm({
                     const result = JSON.parse(
                         response.data,
                     ) as QuotationPreviewCalculation;
-                    setLastCalculation(result);
+                    setLastPreview({ calculation: result, itemIds });
                     setPreviewState({ key: payload, calculation: result });
                 }
             } catch (error) {
@@ -165,7 +178,7 @@ export default function QuotationForm({
             window.clearTimeout(timer);
             controller.abort();
         };
-    }, [payload, quotation?.id, retry]);
+    }, [payload, itemIds, quotation?.id, retry]);
 
     useEffect(() => {
         if (!form.isDirty || saving) {
@@ -204,11 +217,8 @@ export default function QuotationForm({
         );
     }
     function addItem() {
-        if (form.data.items.length >= 30) {
-            return;
-        }
-
-        setSelected(form.data.items.length);
+        setItemIds([...itemIds, nextItemId.current++]);
+        setExpandedItems((expanded) => [...expanded, true]);
         form.setData('items', [
             ...form.data.items,
             blankQuotationItem(conditions),
@@ -225,18 +235,39 @@ export default function QuotationForm({
         }
 
         const next = form.data.items.filter((_, n) => n !== i);
+        setItemIds(
+            next.length
+                ? itemIds.filter((_, index) => index !== i)
+                : [nextItemId.current++],
+        );
         form.setData(
             'items',
             next.length ? next : [blankQuotationItem(conditions)],
         );
-        setSelected(Math.max(0, i - 1));
+        setExpandedItems((expanded) =>
+            next.length ? expanded.filter((_, index) => index !== i) : [true],
+        );
         form.clearErrors();
     }
     function moveItem(i: number, direction: number) {
         const next = [...form.data.items];
         [next[i], next[i + direction]] = [next[i + direction], next[i]];
+        const nextIds = [...itemIds];
+        [nextIds[i], nextIds[i + direction]] = [
+            nextIds[i + direction],
+            nextIds[i],
+        ];
+        setItemIds(nextIds);
         form.setData('items', next);
-        setSelected(i + direction);
+        setExpandedItems((expanded) => {
+            const nextExpanded = [...expanded];
+            [nextExpanded[i], nextExpanded[i + direction]] = [
+                nextExpanded[i + direction],
+                nextExpanded[i],
+            ];
+
+            return nextExpanded;
+        });
         form.clearErrors();
     }
     function submit(event: React.FormEvent) {
@@ -250,7 +281,12 @@ export default function QuotationForm({
                 );
 
                 if (itemField) {
-                    setSelected(Number(itemField.split('.')[1]));
+                    const itemIndex = Number(itemField.split('.')[1]);
+                    setExpandedItems((expanded) =>
+                        expanded.map(
+                            (open, index) => open || index === itemIndex,
+                        ),
+                    );
                 }
             },
         };
@@ -414,7 +450,7 @@ export default function QuotationForm({
                                     </span>
                                     見積項目{' '}
                                     <span className="text-sm font-normal text-muted-foreground">
-                                        {form.data.items.length} / 30
+                                        {form.data.items.length}件
                                     </span>
                                 </h2>
                                 <Button
@@ -422,7 +458,6 @@ export default function QuotationForm({
                                     variant="outline"
                                     size="sm"
                                     onClick={addItem}
-                                    disabled={form.data.items.length >= 30}
                                 >
                                     <Plus className="size-4" />
                                     項目を追加
@@ -432,10 +467,14 @@ export default function QuotationForm({
                                 項目を開いて編集できます。グレーの項目は、この品目では使用しません。
                             </p>
                             {form.data.items.map((item, i) => {
+                                const isExpanded = expandedItems[i];
+                                const itemId = itemIds[i];
                                 const product = catalog.find(
                                     (p) => p.id === item.catalog_id,
                                 );
-                                const line = calculation?.lines[i];
+                                const line =
+                                    current?.calculation?.lines[i] ??
+                                    previousLines.get(itemId);
                                 const itemErrors = Object.fromEntries(
                                     Object.entries(errors)
                                         .filter(
@@ -452,10 +491,10 @@ export default function QuotationForm({
 
                                 return (
                                     <article
-                                        key={i}
+                                        key={itemId}
                                         className={cn(
                                             'overflow-hidden rounded-xl border bg-card',
-                                            selected === i &&
+                                            isExpanded &&
                                                 'border-primary/40 shadow-sm',
                                         )}
                                     >
@@ -463,11 +502,20 @@ export default function QuotationForm({
                                             <button
                                                 type="button"
                                                 className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-2 text-left hover:bg-accent"
-                                                aria-expanded={selected === i}
+                                                aria-expanded={isExpanded}
                                                 aria-controls={`quotation-item-${i}`}
                                                 onClick={() =>
-                                                    setSelected(
-                                                        selected === i ? -1 : i,
+                                                    setExpandedItems(
+                                                        (expanded) =>
+                                                            expanded.map(
+                                                                (
+                                                                    open,
+                                                                    index,
+                                                                ) =>
+                                                                    index === i
+                                                                        ? !open
+                                                                        : open,
+                                                            ),
                                                     )
                                                 }
                                             >
@@ -523,7 +571,7 @@ export default function QuotationForm({
                                                         '—'
                                                     )}
                                                 </span>
-                                                {selected === i ? (
+                                                {isExpanded ? (
                                                     <ChevronUp className="size-4 shrink-0" />
                                                 ) : (
                                                     <ChevronDown className="size-4 shrink-0" />
@@ -574,7 +622,7 @@ export default function QuotationForm({
                                                 </Button>
                                             </div>
                                         </div>
-                                        {selected === i && (
+                                        {isExpanded && (
                                             <div id={`quotation-item-${i}`}>
                                                 <ItemEditor
                                                     item={item}
@@ -596,7 +644,6 @@ export default function QuotationForm({
                                 variant="outline"
                                 className="w-full border-dashed"
                                 onClick={addItem}
-                                disabled={form.data.items.length >= 30}
                             >
                                 <Plus className="size-4" />
                                 項目を追加
@@ -932,6 +979,7 @@ export default function QuotationForm({
                             catalog={catalog}
                             errors={errors}
                             pricing={current?.calculation?.internal_pricing}
+                            subtotal={current?.calculation?.subtotal}
                             onChange={(index, value) =>
                                 changeItem(index, {
                                     ...form.data.items[index],

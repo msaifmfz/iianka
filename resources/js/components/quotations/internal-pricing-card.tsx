@@ -2,6 +2,7 @@ import { useId } from 'react';
 import FormField from '@/components/form-field';
 import { Input } from '@/components/ui/input';
 import { yen } from '@/lib/quotation';
+import { cn } from '@/lib/utils';
 import type {
     CatalogItem,
     QuotationItem,
@@ -10,21 +11,37 @@ import type {
 
 /** Formats a loss as "-¥300" (yen() alone would give "¥-300"). */
 const negativeYen = (value: string) => `-${yen(Math.abs(Number(value)))}`;
+const profitColor = 'text-emerald-700 dark:text-emerald-300';
 
 export default function InternalPricingCard({
     items,
     catalog,
     errors,
     pricing,
+    subtotal,
     onChange,
 }: {
     items: QuotationItem[];
     catalog: CatalogItem[];
     errors: Record<string, string>;
     pricing: QuotationPreviewCalculation['internal_pricing'];
+    subtotal?: string;
     onChange: (index: number, value: string) => void;
 }) {
     const id = useId();
+    const hasCompletePricing =
+        subtotal !== undefined &&
+        pricing !== undefined &&
+        pricing.lines.length === items.length &&
+        pricing.lines.every((line) => line !== null);
+    const profitTotal = hasCompletePricing
+        ? pricing.lines.reduce(
+              (total, line) => total + Number(line?.line_difference ?? 0),
+              0,
+          )
+        : null;
+    const costTotal =
+        profitTotal === null ? null : Number(subtotal) - profitTotal;
 
     return (
         <section
@@ -40,6 +57,45 @@ export default function InternalPricingCard({
                     className="text-xs leading-relaxed text-muted-foreground"
                 >
                     材料費・加工費など、回収したい費用を税別の円単価で手入力します。PDFには表示されません。
+                </p>
+            </div>
+            <div aria-live="polite" className="space-y-3">
+                <div>
+                    <p className="text-xs text-muted-foreground">
+                        社内原価合計（税別）
+                    </p>
+                    <p className="text-3xl font-bold tracking-tight tabular-nums">
+                        {costTotal === null ? '—' : yen(costTotal)}
+                    </p>
+                </div>
+                <dl className="text-sm">
+                    <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">
+                            利益合計（税別）
+                        </dt>
+                        <dd
+                            className={cn(
+                                'font-semibold tabular-nums',
+                                profitTotal !== null &&
+                                    profitTotal > 0 &&
+                                    profitColor,
+                                profitTotal !== null &&
+                                    profitTotal < 0 &&
+                                    'text-red-700 dark:text-red-300',
+                            )}
+                        >
+                            {profitTotal === null
+                                ? '—'
+                                : profitTotal < 0
+                                  ? negativeYen(String(profitTotal))
+                                  : `${profitTotal > 0 ? '+' : ''}${yen(profitTotal)}`}
+                        </dd>
+                    </div>
+                </dl>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                    {profitTotal === null
+                        ? 'すべての項目の社内単価を入力すると合計を表示します。'
+                        : '利益合計は各項目の利益・損失の合計です。少量施工加算・休日加算・交通費・諸経費・NETは含みません。'}
                 </p>
             </div>
             <ol className="divide-y">
@@ -83,13 +139,28 @@ export default function InternalPricingCard({
                             <div aria-live="polite" className="text-xs">
                                 {line && Number(line.unit_difference) > 0 ? (
                                     <>
-                                        <p className="font-medium">
+                                        <p
+                                            className={cn(
+                                                'font-medium',
+                                                profitColor,
+                                            )}
+                                        >
                                             利益 {yen(line.unit_difference)}
                                             ／単位
                                         </p>
                                         <p className="text-muted-foreground">
                                             この項目で{' '}
-                                            {yen(line.line_difference)}
+                                            <span
+                                                className={
+                                                    Number(
+                                                        line.line_difference,
+                                                    ) > 0
+                                                        ? profitColor
+                                                        : undefined
+                                                }
+                                            >
+                                                {yen(line.line_difference)}
+                                            </span>
                                         </p>
                                     </>
                                 ) : belowCost ? (

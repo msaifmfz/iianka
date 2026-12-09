@@ -274,19 +274,24 @@ test('historical stock lengths normalize inactive manual fees before validation'
     expect($quote->fresh()->input['items'][0]['processing_mode'])->toBe('auto');
 });
 
-test('all thirty free rows normalize their stale construction options', function (): void {
+test('quotations with more than thirty items can be previewed and issued', function (): void {
     $input = quotationValidationPayload([
         'items.0.mode' => 'free', 'items.0.free_name' => '材料', 'items.0.free_unit' => '本', 'items.0.free_price' => '1',
         'items.0.length' => '-10', 'items.0.rates.deck' => '-1', 'items.0.other_rate' => '-1',
         'items.0.processing_mode' => 'manual', 'items.0.processing_fee' => '-1',
     ]);
-    $input['items'] = array_fill(0, 30, $input['items'][0]);
+    $input['items'] = array_fill(0, 31, $input['items'][0]);
     $editor = User::factory()->create(['role' => UserRole::Editor]);
 
     $this->actingAs($editor)->postJson(route('quotations.preview'), $input)
-        ->assertOk()->assertJsonCount(30, 'lines')->assertJsonPath('total', '3000');
+        ->assertOk()->assertJsonCount(31, 'lines')->assertJsonPath('total', '3100');
 
     $this->assertDatabaseCount('quotations', 0);
+    $this->postJson(route('quotations.store'), $input)->assertRedirect();
+
+    $quotation = Quotation::query()->sole();
+    expect($quotation->input['items'])->toHaveCount(31)
+        ->and($quotation->calculation['total'])->toBe('3100');
 });
 
 test('normalization continues after a malformed row without adding errors for inactive fields', function (): void {

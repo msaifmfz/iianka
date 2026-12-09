@@ -20,7 +20,7 @@ class SaveQuotationRequest extends FormRequest
             $this->merge(['net_multiplier' => '1']);
         }
         $items = $this->input('items');
-        if (! is_array($items) || count($items) > 30) {
+        if (! is_array($items)) {
             return;
         }
         $catalog = app(QuotationCatalog::class)->indexed();
@@ -95,7 +95,7 @@ class SaveQuotationRequest extends FormRequest
             'net_multiplier' => ['required', 'numeric', 'decimal:0,4', 'between:0,10'],
             'display_mode' => ['required', Rule::in(['detail', 'lump_sum'])],
             'notes' => ['nullable', 'string', 'max:1500'],
-            'items' => ['required', 'array', 'list', 'min:1', 'max:30'],
+            'items' => ['required', 'array', 'list', 'min:1'],
             'items.*' => ['required', 'array:mode,catalog_id,quantity,free_name,free_specification,free_unit,free_price,adjustment,adjustment_value,conditions,rates,other_rate,length,processing_mode,processing_fee,note,internal_unit_price'],
             'items.*.mode' => ['required', Rule::in(['master', 'free'])],
             'items.*.catalog_id' => ['nullable', 'string', 'max:30'],

@@ -12,8 +12,11 @@ async function login(page: Page) {
     await page.getByRole('link', { name: '見積書を作成' }).click();
 }
 
-async function selectItem(page: Page, code: string) {
-    await page.getByRole('button', { name: '品目を選択', exact: true }).click();
+async function selectItem(page: Page, code: string, itemIndex = 0) {
+    await page
+        .locator(`#quotation-item-${itemIndex}`)
+        .getByRole('button', { name: '品目を選択', exact: true })
+        .click();
     await page.getByRole('textbox', { name: '品目を検索' }).fill(code);
     await page
         .getByRole('dialog')
@@ -200,6 +203,53 @@ test('creates a quotation with item-aware inputs and downloads both Japanese PDF
     await page.getByRole('button', { name: '項目2を上へ' }).click();
     await expect(internalPrice.first()).toHaveValue('1000');
     await expect(internalPrice.nth(1)).toHaveValue('145');
+});
+
+test('quotation items expand independently and keep their state when reordered or removed', async ({
+    page,
+}) => {
+    await login(page);
+    const first = page.locator('button[aria-controls="quotation-item-0"]');
+    const second = page.locator('button[aria-controls="quotation-item-1"]');
+    const firstEditor = page.locator('#quotation-item-0');
+    const secondEditor = page.locator('#quotation-item-1');
+
+    await expect(firstEditor).toBeVisible();
+    await page.getByRole('button', { name: '項目を追加' }).first().click();
+    await expect(firstEditor).toBeVisible();
+    await expect(secondEditor).toBeVisible();
+
+    await first.click();
+    await expect(first).toHaveAttribute('aria-expanded', 'false');
+    await expect(firstEditor).toBeHidden();
+    await expect(secondEditor).toBeVisible();
+
+    await page.getByRole('button', { name: '項目2を上へ' }).click();
+    await expect(firstEditor).toBeVisible();
+    await expect(second).toHaveAttribute('aria-expanded', 'false');
+    await expect(secondEditor).toBeHidden();
+
+    await page.getByRole('button', { name: '項目1を削除' }).click();
+    await expect(first).toHaveAttribute('aria-expanded', 'false');
+    await first.click();
+    await expect(firstEditor).toBeVisible();
+});
+
+test('the quotation editor can add more than thirty items', async ({
+    page,
+}) => {
+    await login(page);
+    const addItem = page.getByRole('button', {
+        name: '項目を追加',
+        exact: true,
+    });
+
+    for (let itemCount = 1; itemCount < 30; itemCount++) {
+        await addItem.first().click();
+    }
+
+    await addItem.last().click();
+    await expect(page.locator('#quotation-item-30')).toBeVisible();
 });
 
 test('previews saved PDFs from the quotation list and detail page', async ({
@@ -418,6 +468,48 @@ test('recalculation keeps totals and line details in place while blocking stale 
     ).toBeEnabled();
 });
 
+test('reordering an incomplete quotation keeps the last calculated amount with its item', async ({
+    page,
+}) => {
+    await login(page);
+    await page.getByLabel(/^得意先/).fill('並び替え確認株式会社');
+    await page.getByLabel(/^工事名/).fill('明細金額の並び替え確認');
+    await selectItem(page, '0001');
+    await page.getByLabel(/^数量（本）/).fill('100');
+    const sidebar = page.locator('aside');
+    const issue = page.getByRole('button', { name: '見積を発行', exact: true });
+    const preview = page.getByRole('button', {
+        name: 'PDFを確認',
+        exact: true,
+    });
+    const first = page.locator('button[aria-controls="quotation-item-0"]');
+    const second = page.locator('button[aria-controls="quotation-item-1"]');
+    await expect(issue).toBeEnabled();
+    await expect(first).toContainText('¥12,000');
+
+    await page.getByRole('button', { name: '項目を追加' }).first().click();
+    await page.getByRole('button', { name: '項目2を上へ' }).click();
+    await expect(first).toContainText('—');
+    await expect(first).not.toContainText('¥12,000');
+    await expect(second).toContainText('¥12,000');
+    await expect(
+        sidebar.getByText('¥12,000', { exact: true }).first(),
+    ).toBeVisible();
+    await expect(issue).toBeDisabled();
+    await expect(preview).toBeDisabled();
+
+    await expect(
+        sidebar.getByText('入力を確認してください（前回の計算結果）'),
+    ).toBeVisible();
+    await expect(first).not.toContainText('¥12,000');
+    await expect(second).toContainText('¥12,000');
+
+    await page.getByRole('button', { name: '項目1を削除' }).click();
+    await expect(first).toContainText('¥12,000');
+    await expect(issue).toBeEnabled();
+    await expect(preview).toBeEnabled();
+});
+
 test('a mobile multipage breakdown renders every page without issuing the quotation', async ({
     page,
 }, testInfo) => {
@@ -434,7 +526,7 @@ test('a mobile multipage breakdown renders every page without issuing the quotat
                 .click();
         }
 
-        await selectItem(page, '0001');
+        await selectItem(page, '0001', i);
     }
 
     await page.getByRole('button', { name: 'PDFを確認', exact: true }).click();
@@ -473,4 +565,43 @@ test('a mobile multipage breakdown renders every page without issuing the quotat
     ).toHaveAttribute('data-rendered', 'true');
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/\/quotations\/create$/);
+});
+
+test('shows internal cost and signed profit totals in the quotation editor', async ({
+    page,
+}, testInfo) => {
+    await login(page);
+    await page.getByLabel(/^得意先/).fill('社内原価確認株式会社');
+    await page.getByLabel(/^工事名/).fill('社内原価合計確認');
+    await selectItem(page, '0001');
+    await page.getByLabel(/^数量（本）/).fill('100');
+    const card = page.getByRole('region', { name: '単価（社内用）' });
+    const internalPrice = card.getByRole('spinbutton');
+    const profit = card.getByRole('definition');
+    await expect(profit).toHaveText('—');
+    await internalPrice.fill('145');
+    await expect(card.getByText('¥14,500', { exact: true })).toBeVisible();
+    await expect(profit).toHaveText('-¥2,500');
+    await internalPrice.fill('120');
+    await expect(profit).toHaveText('¥0');
+    await internalPrice.fill('100');
+    await expect(card.getByText('¥10,000', { exact: true })).toBeVisible();
+    await expect(profit).toHaveText('+¥2,000');
+    await page.getByRole('button', { name: '見積を発行', exact: true }).click();
+    await expect(page).toHaveURL(/\/quotations\/\d+$/);
+    await page.getByRole('link', { name: '編集', exact: true }).click();
+    await expect(card.getByText('¥10,000', { exact: true })).toBeVisible();
+    await expect(profit).toHaveText('+¥2,000');
+    await card.screenshot({
+        path: testInfo.outputPath('internal-pricing-totals.png'),
+    });
+    await page.getByRole('button', { name: '項目を追加' }).first().click();
+    await selectItem(page, '0001', 1);
+    await expect(profit).toHaveText('—');
+    await internalPrice.nth(1).fill('200');
+    await expect(profit).toHaveText('+¥1,920');
+    await expect(card.getByText('¥10,200', { exact: true })).toBeVisible();
+    await internalPrice.first().fill('');
+    await expect(profit).toHaveText('—');
+    await expect(card.getByText('¥10,000', { exact: true })).toHaveCount(0);
 });
