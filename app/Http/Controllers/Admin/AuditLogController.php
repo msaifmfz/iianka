@@ -31,6 +31,8 @@ class AuditLogController extends Controller
         'admin.users.deleted' => 'ユーザー削除',
         'admin.users.deactivated' => 'アカウント無効化',
         'admin.users.reactivated' => 'アカウント再有効化',
+        'attendance_export_order.updated' => '出勤表の出力順更新',
+        'attendance_export_order.reset' => '出勤表の出力順リセット',
         'attendance_records.updated' => '出勤状況更新',
         'attendance_records.deleted' => '出勤状況削除',
         'auth.email.verified' => 'メール認証完了',

@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\StockPurchaseController as AdminStockPurchaseCont
 use App\Http\Controllers\Admin\StockPurchaseCorrectionController as AdminStockPurchaseCorrectionController;
 use App\Http\Controllers\Admin\StockTermMemoController as AdminStockTermMemoController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\AttendanceExportOrderController;
 use App\Http\Controllers\AttendanceRecordController;
 use App\Http\Controllers\BusinessScheduleController;
 use App\Http\Controllers\CleaningDutyRuleController;
@@ -91,6 +92,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::resource('business-schedules', BusinessScheduleController::class);
     Route::get('attendance-records/export', [AttendanceRecordController::class, 'export'])
         ->name('attendance-records.export');
+    Route::patch('attendance-records/export-order', [AttendanceExportOrderController::class, 'update'])
+        ->name('attendance-records.export-order.update');
+    Route::delete('attendance-records/export-order', [AttendanceExportOrderController::class, 'destroy'])
+        ->name('attendance-records.export-order.destroy');
     Route::resource('attendance-records', AttendanceRecordController::class)->only(['index', 'store', 'destroy']);
     Route::resource('internal-notices', InternalNoticeController::class);
     Route::resource('cleaning-duty-rules', CleaningDutyRuleController::class);

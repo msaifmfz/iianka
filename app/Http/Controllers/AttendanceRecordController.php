@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreAttendanceRecordRequest;
 use App\Models\AttendanceRecord;
 use App\Models\User;
+use App\Services\AttendanceExportOrder;
 use App\Services\AttendanceSheetExporter;
 use App\Services\BusinessDate;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,14 +24,16 @@ use Throwable;
 
 class AttendanceRecordController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, AttendanceExportOrder $exportOrder): Response
     {
         $month = $this->selectedMonth($request);
         [$startsOn, $endsOn] = $this->period($month);
         $canManage = $request->user()?->canManageContent() === true;
         $days = $this->days($startsOn, $endsOn);
         $records = $this->periodRecords($startsOn, $endsOn);
-        $users = $this->visibleUsers($records);
+        $users = $this->visibleUsers($records)
+            ->get(['id', 'name', 'email', 'is_hidden_from_workers', 'deactivated_at'])
+            ->toBase();
         $activeUserIds = $users->filter(fn (User $user): bool => $user->isActive())->pluck('id');
 
         return Inertia::render('attendance-records/index', [
@@ -56,18 +59,20 @@ class AttendanceRecordController extends Controller
                 'unmarked' => ($activeUserIds->count() * $days->count()) - $records->whereIn('user_id', $activeUserIds)->count(),
             ],
             'canManage' => $canManage,
+            'exportOrder' => $canManage ? fn (): array => $this->exportOrderPayload($exportOrder) : null,
         ]);
     }
 
-    public function export(Request $request, AttendanceSheetExporter $exporter): StreamedResponse
+    public function export(Request $request, AttendanceSheetExporter $exporter, AttendanceExportOrder $exportOrder): StreamedResponse
     {
         [$startsOn, $endsOn] = $this->period($this->selectedMonth($request));
         $records = $this->periodRecords($startsOn, $endsOn);
+        $users = $this->visibleUsers($records)->orderBy('id')->get(['id', 'name']);
 
         $spreadsheet = $exporter->build(
             $startsOn,
             $endsOn,
-            $this->visibleUsers($records),
+            $exportOrder->apply($users, $exportOrder->orderedIds()),
             $records,
         );
 
@@ -171,17 +176,31 @@ class AttendanceRecordController extends Controller
 
     /**
      * @param  Collection<int, AttendanceRecord>  $records
-     * @return Collection<int, User>
+     * @return Builder<User>
      */
-    private function visibleUsers(Collection $records): Collection
+    private function visibleUsers(Collection $records): Builder
     {
         $recordedUserIds = $records->pluck('user_id')->unique();
 
         return User::query()
             ->visibleToWorkers()
             ->where(fn (Builder $query) => $query->active()->orWhereIn('id', $recordedUserIds))
-            ->orderBy('name')
-            ->get(['id', 'name', 'email', 'is_hidden_from_workers', 'deactivated_at']);
+            ->orderBy('name');
+    }
+
+    /** @return array{custom: bool, users: list<array{id: int, name: string}>} */
+    private function exportOrderPayload(AttendanceExportOrder $exportOrder): array
+    {
+        $orderedIds = $exportOrder->orderedIds();
+        $users = $exportOrder->configurableUsers()->orderBy('name')->orderBy('id')->get(['id', 'name']);
+
+        return [
+            'custom' => $orderedIds !== [],
+            'users' => $exportOrder->apply($users, $orderedIds)->map(fn (User $user): array => [
+                'id' => $user->id,
+                'name' => $user->name,
+            ])->all(),
+        ];
     }
 
     /**
