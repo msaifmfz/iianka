@@ -150,6 +150,19 @@ class QuotationController extends Controller
         ]);
     }
 
+    public function unitPrices(Quotation $quotation): Response
+    {
+        Gate::authorize('manage-content');
+
+        return Inertia::render('quotations/unit-prices', [
+            'quotation' => $quotation->only(['id', 'number', 'client_name', 'project_name', 'calculation']),
+            'internalPricing' => array_map(static fn (array $item): array => [
+                'unit_price' => isset($item['internal_unit_price']) ? (string) $item['internal_unit_price'] : null,
+                'note' => $item['internal_note'] ?? null,
+            ], $quotation->input['items']),
+        ]);
+    }
+
     /** @param array<string, mixed> $input
      * @param  array<string, array<string, mixed>>  $snapshot
      * @return array<string, mixed>

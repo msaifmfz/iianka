@@ -481,7 +481,9 @@ export default function QuotationForm({
                                             ([key]) =>
                                                 key.startsWith(`items.${i}.`) &&
                                                 key !==
-                                                    `items.${i}.internal_unit_price`,
+                                                    `items.${i}.internal_unit_price` &&
+                                                key !==
+                                                    `items.${i}.internal_note`,
                                         )
                                         .map(([key, value]) => [
                                             key.slice(`items.${i}.`.length),
@@ -980,10 +982,10 @@ export default function QuotationForm({
                             errors={errors}
                             pricing={current?.calculation?.internal_pricing}
                             subtotal={current?.calculation?.subtotal}
-                            onChange={(index, value) =>
+                            onChange={(index, field, value) =>
                                 changeItem(index, {
                                     ...form.data.items[index],
-                                    internal_unit_price: value,
+                                    [field]: value,
                                 })
                             }
                         />

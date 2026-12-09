@@ -299,6 +299,46 @@ test('previews saved PDFs from the quotation list and detail page', async ({
     await expect(listPreview).toBeFocused();
 });
 
+test('reviews the saved internal unit price and remark from the quotation list', async ({
+    page,
+}) => {
+    await login(page);
+    await page.getByLabel(/^得意先/).fill('単価確認株式会社');
+    await page.getByLabel(/^工事名/).fill('社内単価確認');
+    await selectItem(page, '0001');
+    await page.getByRole('button', { name: '見積を発行', exact: true }).click();
+    await expect(page).toHaveURL(/\/quotations\/\d+$/);
+    const detailPath = new URL(page.url()).pathname;
+
+    await page.getByRole('link', { name: '単価確認', exact: true }).click();
+    await expect(page).toHaveURL(/\/quotations\/\d+\/unit-prices$/);
+    await page.goBack();
+    await page.getByRole('link', { name: '編集', exact: true }).click();
+    const internalPricingCard = page.getByRole('region', {
+        name: '単価（社内用）',
+    });
+    await internalPricingCard.getByRole('spinbutton').fill('145');
+    await internalPricingCard
+        .getByLabel('備考（社内用）')
+        .fill('仕入先に確認中');
+    await page.getByRole('button', { name: '見積を発行', exact: true }).click();
+    await expect(page).toHaveURL(/\/quotations\/\d+$/);
+
+    await page.getByRole('link', { name: '一覧へ', exact: true }).click();
+    const card = page.locator('article').filter({
+        has: page.locator(`a[href="${detailPath}"]`),
+    });
+    await card.getByRole('link', { name: '単価確認', exact: true }).click();
+    await expect(page).toHaveURL(/\/quotations\/\d+\/unit-prices$/);
+    const breakdown = page.getByRole('table');
+    await expect(breakdown.getByRole('columnheader').last()).toHaveText(
+        '単価（社内用）',
+    );
+    const internalPrice = breakdown.getByRole('cell').last();
+    await expect(internalPrice).toContainText('¥145');
+    await expect(internalPrice).toContainText('仕入先に確認中');
+});
+
 test('rounds line amounts and expenses to whole yen while preserving rates through preview and issuance', async ({
     page,
 }, testInfo) => {
