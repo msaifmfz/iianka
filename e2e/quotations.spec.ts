@@ -348,8 +348,8 @@ test('reviews the saved internal unit price and remark from the quotation list',
     await internalPricingCard
         .getByLabel('備考（社内用）')
         .fill('仕入先に確認中');
-    await page.getByRole('button', { name: '見積を発行', exact: true }).click();
-    await expect(page).toHaveURL(/\/quotations\/\d+$/);
+    await page.getByRole('button', { name: '変更を保存', exact: true }).click();
+    await expect(page).toHaveURL(detailPath);
 
     await page.getByRole('link', { name: '一覧へ', exact: true }).click();
     const card = page.locator('article').filter({
@@ -493,6 +493,48 @@ test('unsaved quotation changes prompt in a modal on navigation, with silent hov
         .click();
     await expect(page).toHaveURL(href!);
     expect(nativeMessages).toEqual([]);
+});
+
+test('explains why saving and PDF preview are disabled when required details are missing', async ({
+    page,
+}) => {
+    await login(page);
+    await page.getByLabel(/^担当者/).clear();
+    await page.getByLabel(/^作成日/).clear();
+    await selectItem(page, '0001');
+    await page.getByLabel(/^数量（本）/).fill('100');
+
+    const issue = page.getByRole('button', { name: '見積を発行', exact: true });
+    const preview = page.getByRole('button', {
+        name: 'PDFを確認',
+        exact: true,
+    });
+
+    for (const [label, message, value] of [
+        [/^得意先/, '得意先を入力してください', '入力確認株式会社'],
+        [/^工事名/, '工事名を入力してください', '必須項目の入力確認'],
+        [/^担当者/, '担当者を入力してください', '山田'],
+        [/^作成日/, '作成日を入力してください', '2026-12-10'],
+    ] as const) {
+        const input = page.getByLabel(label);
+        const field = page.locator('label').filter({ has: input });
+        const fieldError = field.getByText(message, { exact: true });
+        const summaryError = page
+            .locator('aside')
+            .getByText(message, { exact: true });
+
+        await expect(fieldError).toBeVisible();
+        await expect(summaryError).toBeVisible();
+        await expect(issue).toBeDisabled();
+        await expect(preview).toBeDisabled();
+
+        await input.fill(value);
+        await expect(fieldError).toBeHidden();
+        await expect(summaryError).toBeHidden();
+    }
+
+    await expect(issue).toBeEnabled();
+    await expect(preview).toBeEnabled();
 });
 
 test('recalculation keeps totals and line details in place while blocking stale PDF previews', async ({

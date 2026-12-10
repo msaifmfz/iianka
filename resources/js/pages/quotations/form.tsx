@@ -55,6 +55,13 @@ type PreviewState = {
     message?: string;
 };
 
+const requiredFields = [
+    ['client_name', '得意先を入力してください'],
+    ['project_name', '工事名を入力してください'],
+    ['person_in_charge', '担当者を入力してください'],
+    ['issued_on', '作成日を入力してください'],
+] as const;
+
 export default function QuotationForm({
     quotation,
     catalog,
@@ -105,17 +112,14 @@ export default function QuotationForm({
         ]),
     );
     const [pdfInput, setPdfInput] = useState<QuotationInput | null>(null);
-    const canIssue =
-        Boolean(current?.calculation) &&
-        (
-            [
-                'client_name',
-                'project_name',
-                'person_in_charge',
-                'issued_on',
-            ] as const
-        ).every((field) => (form.data[field] ?? '').trim() !== '');
+    const saveLabel = quotation ? '変更を保存' : '見積を発行';
+    const missingFields = requiredFields.filter(
+        ([field]) => (form.data[field] ?? '').trim() === '',
+    );
+    const canSaveOrPreview =
+        Boolean(current?.calculation) && missingFields.length === 0;
     const errors: Record<string, string> = {
+        ...(calculation ? Object.fromEntries(missingFields) : {}),
         ...previewState?.errors,
         ...form.errors,
     };
@@ -371,6 +375,9 @@ export default function QuotationForm({
                                     error={errors.client_name}
                                 >
                                     <Input
+                                        aria-invalid={Boolean(
+                                            errors.client_name,
+                                        )}
                                         value={form.data.client_name ?? ''}
                                         maxLength={120}
                                         placeholder="会社名（御中は自動付与）"
@@ -388,6 +395,9 @@ export default function QuotationForm({
                                     error={errors.project_name}
                                 >
                                     <Input
+                                        aria-invalid={Boolean(
+                                            errors.project_name,
+                                        )}
                                         value={form.data.project_name ?? ''}
                                         maxLength={120}
                                         onChange={(e) =>
@@ -440,6 +450,9 @@ export default function QuotationForm({
                                     error={errors.person_in_charge}
                                 >
                                     <Input
+                                        aria-invalid={Boolean(
+                                            errors.person_in_charge,
+                                        )}
                                         value={form.data.person_in_charge ?? ''}
                                         maxLength={80}
                                         onChange={(e) =>
@@ -457,6 +470,7 @@ export default function QuotationForm({
                                 >
                                     <Input
                                         type="date"
+                                        aria-invalid={Boolean(errors.issued_on)}
                                         value={form.data.issued_on}
                                         onChange={(e) =>
                                             form.setData(
@@ -980,15 +994,19 @@ export default function QuotationForm({
                             <div className="grid gap-2">
                                 <Button
                                     type="submit"
-                                    disabled={form.processing || !canIssue}
+                                    disabled={
+                                        form.processing || !canSaveOrPreview
+                                    }
                                 >
                                     <Save className="size-4" />
-                                    {form.processing ? '保存中…' : '見積を発行'}
+                                    {form.processing ? '保存中…' : saveLabel}
                                 </Button>
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    disabled={form.processing || !canIssue}
+                                    disabled={
+                                        form.processing || !canSaveOrPreview
+                                    }
                                     onClick={() =>
                                         setPdfInput(structuredClone(form.data))
                                     }
@@ -999,7 +1017,9 @@ export default function QuotationForm({
                             </div>
                             <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
                                 <FileText className="mt-0.5 size-4 shrink-0" />
-                                必要事項を入力するとPDFを確認できます。「見積を発行」で保存し、一覧からダウンロードできます。
+                                必要事項を入力するとPDFを確認できます。「
+                                {saveLabel}
+                                」で保存し、一覧からダウンロードできます。
                             </p>
                         </div>
                         <InternalPricingCard

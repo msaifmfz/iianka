@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
+ * @property string $client_name
  * @property array<string, mixed> $input
  * @property array<string, mixed> $calculation
  * @property array<string, array<string, mixed>> $catalog_snapshot
@@ -21,6 +22,17 @@ class Quotation extends Model
 {
     /** @use HasFactory<QuotationFactory> */
     use HasFactory;
+
+    public function recipientName(): string
+    {
+        $name = mb_trim($this->client_name);
+
+        if (str_ends_with($name, '様') || str_ends_with($name, '御中')) {
+            return preg_replace('/(様|御中)(?:\s*(?:様|御中))+\z/u', '$1', $name) ?? $name;
+        }
+
+        return $name.' 御中';
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

@@ -40,7 +40,8 @@ class QuotationPdf
             'number' => $quotation->number,
             'issuedOn' => $quotation->issued_on,
             'issuer' => Arr::only($quotation->issuer, ['name', 'address', 'telephone', 'fax', 'registration_number']),
-            'input' => Arr::only($quotation->input, ['client_name', 'project_name', 'delivery_location', 'person_in_charge', 'category', 'minimum_charge', 'notes']),
+            'recipientName' => $quotation->recipientName(),
+            'input' => Arr::only($quotation->input, ['project_name', 'delivery_location', 'person_in_charge', 'category', 'minimum_charge', 'notes']),
             'calculation' => [
                 ...Arr::only($calculation, ['display_mode', 'total', 'subtotal', 'small_job_charge', 'holiday_charge', 'expenses', 'net', 'rounding_policy']),
                 'lines' => array_map(fn (array $line): array => Arr::only($line, ['name', 'specification', 'quantity', 'unit', 'unit_price', 'amount', 'note']), $calculation['lines']),

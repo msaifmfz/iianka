@@ -18,8 +18,9 @@ export default function QuotationShow({
 }: {
     quotation: Pick<
         Quotation,
-        'id' | 'number' | 'client_name' | 'project_name' | 'calculation'
+        'id' | 'number' | 'project_name' | 'calculation'
     > & {
+        recipient_name: string;
         input: Pick<
             Quotation['input'],
             'issued_on' | 'person_in_charge' | 'delivery_location' | 'notes'
@@ -42,7 +43,7 @@ export default function QuotationShow({
                             {q.project_name}
                         </h1>
                         <p className="mt-2 text-muted-foreground">
-                            {q.client_name} 御中
+                            {q.recipient_name}
                         </p>
                     </div>
                     <div className="flex gap-2">

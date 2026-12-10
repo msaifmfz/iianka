@@ -46,7 +46,7 @@ table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     @if($preview ?? false)<p class="muted">プレビュー（未発行・入力内容は保存されません）</p>@endif
     <p class="right muted">見積番号：{{ $number }}　　作成日：{{ $issuedOn->format('Y年m月d日') }}</p>
     <table class="meta"><tr>
-        <td style="width:55%"><p class="recipient">{{ $text($input['client_name']) }} 御中</p><p>工事名：{{ $text($input['project_name']) }}</p><p>引渡場所：{{ $text(($input['delivery_location'] ?? '') ?: $input['project_name']) }}</p>
+        <td style="width:55%"><p class="recipient">{{ $text($recipientName) }}</p><p>工事名：{{ $text($input['project_name']) }}</p><p>引渡場所：{{ $text(($input['delivery_location'] ?? '') ?: $input['project_name']) }}</p>
         @if($isCover)<p class="muted">下記の通り御見積り申し上げます。<br>何卒ご用命の程御願い申し上げます。</p>@endif</td>
         <td style="width:45%" class="issuer right"><p class="company">{{ $text($issuer['name']) }}</p><p class="muted">{{ $text($issuer['address']) }}<br>TEL {{ $text($issuer['telephone']) }}　FAX {{ $text($issuer['fax']) }}<br>登録番号 {{ $text($issuer['registration_number']) }}<br>担当：{{ $text($input['person_in_charge']) }}</p></td>
     </tr></table>
