@@ -252,6 +252,33 @@ test('the quotation editor can add more than thirty items', async ({
     await expect(page.locator('#quotation-item-30')).toBeVisible();
 });
 
+test('deleting a populated quotation item requires confirmation in a modal', async ({
+    page,
+}) => {
+    await login(page);
+    await selectItem(page, '0001');
+    await page.getByRole('button', { name: '項目を追加' }).first().click();
+
+    const remove = page.getByRole('button', { name: '項目1を削除' });
+    const dialog = page.getByRole('dialog', {
+        name: 'この項目を削除しますか？',
+    });
+    const secondItem = page.getByRole('button', { name: '項目2を削除' });
+
+    await remove.click();
+    await dialog
+        .getByRole('button', { name: 'キャンセル', exact: true })
+        .click();
+    await expect(secondItem).toBeVisible();
+
+    await remove.click();
+    await dialog.getByRole('button', { name: '削除する', exact: true }).click();
+    await expect(secondItem).toHaveCount(0);
+    await expect(
+        page.getByRole('button', { name: '品目を選択', exact: true }),
+    ).toBeVisible();
+});
+
 test('previews saved PDFs from the quotation list and detail page', async ({
     page,
 }) => {
@@ -430,17 +457,18 @@ test('bundled and unrelated conditions are disabled and reset when changing inpu
     ).toBe(true);
 });
 
-test('hover prefetch is silent and only clicking navigation prompts about unsaved input', async ({
+test('unsaved quotation changes prompt in a modal on navigation, with silent hover prefetch', async ({
     page,
 }) => {
     await login(page);
     await page.getByLabel(/^得意先/).fill('変更あり');
-    const messages: string[] = [];
+    const nativeMessages: string[] = [];
     page.on('dialog', async (dialog) => {
-        messages.push(dialog.message());
+        nativeMessages.push(dialog.message());
         await dialog.dismiss();
     });
     const link = page.getByRole('link', { name: '予定検索', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'この画面を離れますか？' });
     const href = await link.getAttribute('href');
     const prefetch = page.waitForResponse(
         (response) =>
@@ -449,12 +477,22 @@ test('hover prefetch is silent and only clicking navigation prompts about unsave
     );
     await link.hover();
     await prefetch;
-    expect(messages).toEqual([]);
+    await expect(dialog).toBeHidden();
+
     await link.click();
-    await expect.poll(() => messages.length).toBe(1);
-    expect(messages[0]).toContain('未保存の変更');
+    await expect(dialog).toContainText('未保存の変更');
     await expect(page).toHaveURL(/\/quotations\/create$/);
+    await dialog
+        .getByRole('button', { name: 'キャンセル', exact: true })
+        .click();
     await expect(page.getByLabel(/^得意先/)).toHaveValue('変更あり');
+
+    await link.click();
+    await dialog
+        .getByRole('button', { name: '変更を破棄して移動', exact: true })
+        .click();
+    await expect(page).toHaveURL(href!);
+    expect(nativeMessages).toEqual([]);
 });
 
 test('recalculation keeps totals and line details in place while blocking stale PDF previews', async ({

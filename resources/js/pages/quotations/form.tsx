@@ -27,6 +27,7 @@ import PdfPreview from '@/components/quotations/pdf-preview';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useConfirmDialog } from '@/hooks/use-confirm-dialog';
 import { blankQuotationItem, quotationSelectClass, yen } from '@/lib/quotation';
 import { cn } from '@/lib/utils';
 import type {
@@ -120,6 +121,7 @@ export default function QuotationForm({
     };
     const waiting = current === null;
     const [saving, setSaving] = useState(false);
+    const { confirm, dialog } = useConfirmDialog();
 
     useEffect(() => {
         const controller = new AbortController();
@@ -185,27 +187,46 @@ export default function QuotationForm({
             return;
         }
 
-        const beforeUnload = (event: BeforeUnloadEvent) => {
-            event.preventDefault();
-        };
-        window.addEventListener('beforeunload', beforeUnload);
+        let active = true;
+        let replayingVisit = false;
         const remove = router.on('before', (event) => {
+            const { url, ...options } = event.detail.visit;
+
             if (
-                event.detail.visit.method === 'get' &&
-                !event.detail.visit.prefetch &&
-                !window.confirm(
-                    '未保存の変更があります。この画面を離れますか？',
-                )
+                replayingVisit ||
+                options.method !== 'get' ||
+                options.prefetch ||
+                event.defaultPrevented
             ) {
-                event.preventDefault();
+                return;
             }
+
+            event.preventDefault();
+            void confirm({
+                title: 'この画面を離れますか？',
+                description: '未保存の変更は失われます。',
+                confirmLabel: '変更を破棄して移動',
+                variant: 'destructive',
+            }).then((confirmed) => {
+                if (!confirmed || !active) {
+                    return;
+                }
+
+                replayingVisit = true;
+
+                try {
+                    router.visit(url, options);
+                } finally {
+                    replayingVisit = false;
+                }
+            });
         });
 
         return () => {
-            window.removeEventListener('beforeunload', beforeUnload);
+            active = false;
             remove();
         };
-    }, [form.isDirty, saving]);
+    }, [confirm, form.isDirty, saving]);
 
     function changeItem(index: number, item: QuotationItem) {
         form.clearErrors();
@@ -224,12 +245,17 @@ export default function QuotationForm({
             blankQuotationItem(conditions),
         ]);
     }
-    function removeItem(i: number) {
+    async function removeItem(i: number) {
         const item = form.data.items[i];
 
         if (
             (item.catalog_id || item.free_name) &&
-            !window.confirm('この項目を削除しますか？')
+            !(await confirm({
+                title: 'この項目を削除しますか？',
+                description: 'この項目の入力内容が削除されます。',
+                confirmLabel: '削除する',
+                variant: 'destructive',
+            }))
         ) {
             return;
         }
@@ -992,6 +1018,7 @@ export default function QuotationForm({
                     </aside>
                 </div>
             </form>
+            {dialog}
             {pdfInput && (
                 <PdfPreview
                     input={pdfInput}
