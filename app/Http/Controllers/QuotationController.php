@@ -144,6 +144,7 @@ class QuotationController extends Controller
         return Inertia::render('quotations/show', [
             'quotation' => [
                 ...$quotation->only(['id', 'number', 'client_name', 'project_name', 'calculation']),
+                'recipient_name' => $quotation->recipientName(),
                 'input' => Arr::only($quotation->input, ['issued_on', 'person_in_charge', 'delivery_location', 'notes']),
             ],
             'canManage' => $request->user()?->canManageContent() === true,

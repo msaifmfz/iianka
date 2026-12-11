@@ -291,6 +291,39 @@ test('PDF previews and issued documents show the same rounded charges and precis
     }
 })->with(['quotation', 'breakdown']);
 
+test('edited quotations show the same recipient on the detail page, PDF previews and downloads', function (string $clientName, string $recipientName): void {
+    $editor = User::factory()->create(['role' => UserRole::Editor]);
+    $quote = Quotation::factory()->for($editor, 'creator')->create();
+    $input = [...$quote->input, 'version' => $quote->version, 'client_name' => $clientName];
+    $this->actingAs($editor);
+
+    $previewPdfs = [];
+    foreach (['quotation', 'breakdown'] as $document) {
+        $response = $this->postJson(route('quotations.pdf-preview', ['document' => $document, 'quotation' => $quote]), $input)->assertOk();
+        $previewPdfs[$document] = base64_decode($response->json('pdf'), true);
+    }
+
+    $this->put(route('quotations.update', $quote), $input)->assertRedirect(route('quotations.show', $quote));
+    $this->get(route('quotations.show', $quote))->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('quotation.client_name', $clientName)
+        ->where('quotation.recipient_name', $recipientName));
+
+    foreach ($previewPdfs as $document => $previewPdf) {
+        $download = $this->get(route('quotations.pdf', [$quote, $document]))->assertOk();
+        foreach ([$previewPdf, $download->getContent()] as $pdf) {
+            $parser = new PdfParser(StreamReader::createByString($pdf));
+            $text = implode('', array_column(quotationPdfTextRuns($parser, 1), 'text'));
+            expect(preg_replace('/\s+/u', '', $text))->toContain(preg_replace('/\s+/u', '', $recipientName).'工事名：');
+        }
+    }
+})->with([
+    'default honorific' => ['山田建設', '山田建設 御中'],
+    'personal honorific' => ['山田様', '山田様'],
+    'organization honorific' => ['山田建設 御中', '山田建設 御中'],
+    'duplicate organization honorific' => ['山田建設 御中　御中', '山田建設 御中'],
+    'mixed honorifics' => ['山田 様 御中', '山田 様'],
+]);
+
 test('legacy fractional snapshots remain exact until an explicit revision adopts whole yen rounding', function (string $document): void {
     $editor = User::factory()->create(['role' => UserRole::Editor]);
     $input = quotationRequestFixture();
@@ -617,16 +650,18 @@ test('the PDF view escapes input and includes explicit charges and all thirty li
     $input['holiday'] = true;
     $input['client_name'] = '<img src="https://example.test/secret">';
     $input['notes'] = '<script>alert(1)</script>';
+    $quote->client_name = $input['client_name'];
     $quote->input = $input;
     $quote->calculation = (new QuotationCalculator)->calculate($input, app(QuotationCatalog::class)->indexed());
     $html = view('quotations.pdf', [
         'number' => $quote->number, 'issuedOn' => $quote->issued_on, 'issuer' => $quote->issuer,
+        'recipientName' => $quote->recipientName(),
         'input' => $input, 'calculation' => $quote->calculation, 'document' => 'breakdown', 'money' => QuotationPdf::money(...),
     ])->render();
     expect($html)->not->toContain('<img src=', '<script>');
     $html = str_replace("\u{200B}", '', $html);
     expect(substr_count($html, '有効長=300L'))->toBe(30);
-    expect($html)->toContain('交通費・諸経費', '休日加算', '472,000', '&lt;script&gt;', '<pagebreak />');
+    expect($html)->toContain('交通費・諸経費', '休日加算', '472,000', '&lt;img src=', '&lt;script&gt;', '<pagebreak />');
 });
 
 test('quotation validation describes invalid fields with their Japanese labels', function (string $field, mixed $value, string $label): void {

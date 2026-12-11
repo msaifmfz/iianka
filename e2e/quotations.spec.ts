@@ -252,6 +252,33 @@ test('the quotation editor can add more than thirty items', async ({
     await expect(page.locator('#quotation-item-30')).toBeVisible();
 });
 
+test('deleting a populated quotation item requires confirmation in a modal', async ({
+    page,
+}) => {
+    await login(page);
+    await selectItem(page, '0001');
+    await page.getByRole('button', { name: '項目を追加' }).first().click();
+
+    const remove = page.getByRole('button', { name: '項目1を削除' });
+    const dialog = page.getByRole('dialog', {
+        name: 'この項目を削除しますか？',
+    });
+    const secondItem = page.getByRole('button', { name: '項目2を削除' });
+
+    await remove.click();
+    await dialog
+        .getByRole('button', { name: 'キャンセル', exact: true })
+        .click();
+    await expect(secondItem).toBeVisible();
+
+    await remove.click();
+    await dialog.getByRole('button', { name: '削除する', exact: true }).click();
+    await expect(secondItem).toHaveCount(0);
+    await expect(
+        page.getByRole('button', { name: '品目を選択', exact: true }),
+    ).toBeVisible();
+});
+
 test('previews saved PDFs from the quotation list and detail page', async ({
     page,
 }) => {
@@ -321,8 +348,8 @@ test('reviews the saved internal unit price and remark from the quotation list',
     await internalPricingCard
         .getByLabel('備考（社内用）')
         .fill('仕入先に確認中');
-    await page.getByRole('button', { name: '見積を発行', exact: true }).click();
-    await expect(page).toHaveURL(/\/quotations\/\d+$/);
+    await page.getByRole('button', { name: '変更を保存', exact: true }).click();
+    await expect(page).toHaveURL(detailPath);
 
     await page.getByRole('link', { name: '一覧へ', exact: true }).click();
     const card = page.locator('article').filter({
@@ -430,17 +457,18 @@ test('bundled and unrelated conditions are disabled and reset when changing inpu
     ).toBe(true);
 });
 
-test('hover prefetch is silent and only clicking navigation prompts about unsaved input', async ({
+test('unsaved quotation changes prompt in a modal on navigation, with silent hover prefetch', async ({
     page,
 }) => {
     await login(page);
     await page.getByLabel(/^得意先/).fill('変更あり');
-    const messages: string[] = [];
+    const nativeMessages: string[] = [];
     page.on('dialog', async (dialog) => {
-        messages.push(dialog.message());
+        nativeMessages.push(dialog.message());
         await dialog.dismiss();
     });
     const link = page.getByRole('link', { name: '予定検索', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'この画面を離れますか？' });
     const href = await link.getAttribute('href');
     const prefetch = page.waitForResponse(
         (response) =>
@@ -449,12 +477,64 @@ test('hover prefetch is silent and only clicking navigation prompts about unsave
     );
     await link.hover();
     await prefetch;
-    expect(messages).toEqual([]);
+    await expect(dialog).toBeHidden();
+
     await link.click();
-    await expect.poll(() => messages.length).toBe(1);
-    expect(messages[0]).toContain('未保存の変更');
+    await expect(dialog).toContainText('未保存の変更');
     await expect(page).toHaveURL(/\/quotations\/create$/);
+    await dialog
+        .getByRole('button', { name: 'キャンセル', exact: true })
+        .click();
     await expect(page.getByLabel(/^得意先/)).toHaveValue('変更あり');
+
+    await link.click();
+    await dialog
+        .getByRole('button', { name: '変更を破棄して移動', exact: true })
+        .click();
+    await expect(page).toHaveURL(href!);
+    expect(nativeMessages).toEqual([]);
+});
+
+test('explains why saving and PDF preview are disabled when required details are missing', async ({
+    page,
+}) => {
+    await login(page);
+    await page.getByLabel(/^担当者/).clear();
+    await page.getByLabel(/^作成日/).clear();
+    await selectItem(page, '0001');
+    await page.getByLabel(/^数量（本）/).fill('100');
+
+    const issue = page.getByRole('button', { name: '見積を発行', exact: true });
+    const preview = page.getByRole('button', {
+        name: 'PDFを確認',
+        exact: true,
+    });
+
+    for (const [label, message, value] of [
+        [/^得意先/, '得意先を入力してください', '入力確認株式会社'],
+        [/^工事名/, '工事名を入力してください', '必須項目の入力確認'],
+        [/^担当者/, '担当者を入力してください', '山田'],
+        [/^作成日/, '作成日を入力してください', '2026-12-10'],
+    ] as const) {
+        const input = page.getByLabel(label);
+        const field = page.locator('label').filter({ has: input });
+        const fieldError = field.getByText(message, { exact: true });
+        const summaryError = page
+            .locator('aside')
+            .getByText(message, { exact: true });
+
+        await expect(fieldError).toBeVisible();
+        await expect(summaryError).toBeVisible();
+        await expect(issue).toBeDisabled();
+        await expect(preview).toBeDisabled();
+
+        await input.fill(value);
+        await expect(fieldError).toBeHidden();
+        await expect(summaryError).toBeHidden();
+    }
+
+    await expect(issue).toBeEnabled();
+    await expect(preview).toBeEnabled();
 });
 
 test('recalculation keeps totals and line details in place while blocking stale PDF previews', async ({

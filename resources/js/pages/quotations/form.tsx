@@ -27,6 +27,7 @@ import PdfPreview from '@/components/quotations/pdf-preview';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useConfirmDialog } from '@/hooks/use-confirm-dialog';
 import { blankQuotationItem, quotationSelectClass, yen } from '@/lib/quotation';
 import { cn } from '@/lib/utils';
 import type {
@@ -53,6 +54,13 @@ type PreviewState = {
     errors?: Record<string, string>;
     message?: string;
 };
+
+const requiredFields = [
+    ['client_name', '得意先を入力してください'],
+    ['project_name', '工事名を入力してください'],
+    ['person_in_charge', '担当者を入力してください'],
+    ['issued_on', '作成日を入力してください'],
+] as const;
 
 export default function QuotationForm({
     quotation,
@@ -104,22 +112,20 @@ export default function QuotationForm({
         ]),
     );
     const [pdfInput, setPdfInput] = useState<QuotationInput | null>(null);
-    const canIssue =
-        Boolean(current?.calculation) &&
-        (
-            [
-                'client_name',
-                'project_name',
-                'person_in_charge',
-                'issued_on',
-            ] as const
-        ).every((field) => (form.data[field] ?? '').trim() !== '');
+    const saveLabel = quotation ? '変更を保存' : '見積を発行';
+    const missingFields = requiredFields.filter(
+        ([field]) => (form.data[field] ?? '').trim() === '',
+    );
+    const canSaveOrPreview =
+        Boolean(current?.calculation) && missingFields.length === 0;
     const errors: Record<string, string> = {
+        ...(calculation ? Object.fromEntries(missingFields) : {}),
         ...previewState?.errors,
         ...form.errors,
     };
     const waiting = current === null;
     const [saving, setSaving] = useState(false);
+    const { confirm, dialog } = useConfirmDialog();
 
     useEffect(() => {
         const controller = new AbortController();
@@ -185,27 +191,46 @@ export default function QuotationForm({
             return;
         }
 
-        const beforeUnload = (event: BeforeUnloadEvent) => {
-            event.preventDefault();
-        };
-        window.addEventListener('beforeunload', beforeUnload);
+        let active = true;
+        let replayingVisit = false;
         const remove = router.on('before', (event) => {
+            const { url, ...options } = event.detail.visit;
+
             if (
-                event.detail.visit.method === 'get' &&
-                !event.detail.visit.prefetch &&
-                !window.confirm(
-                    '未保存の変更があります。この画面を離れますか？',
-                )
+                replayingVisit ||
+                options.method !== 'get' ||
+                options.prefetch ||
+                event.defaultPrevented
             ) {
-                event.preventDefault();
+                return;
             }
+
+            event.preventDefault();
+            void confirm({
+                title: 'この画面を離れますか？',
+                description: '未保存の変更は失われます。',
+                confirmLabel: '変更を破棄して移動',
+                variant: 'destructive',
+            }).then((confirmed) => {
+                if (!confirmed || !active) {
+                    return;
+                }
+
+                replayingVisit = true;
+
+                try {
+                    router.visit(url, options);
+                } finally {
+                    replayingVisit = false;
+                }
+            });
         });
 
         return () => {
-            window.removeEventListener('beforeunload', beforeUnload);
+            active = false;
             remove();
         };
-    }, [form.isDirty, saving]);
+    }, [confirm, form.isDirty, saving]);
 
     function changeItem(index: number, item: QuotationItem) {
         form.clearErrors();
@@ -224,12 +249,17 @@ export default function QuotationForm({
             blankQuotationItem(conditions),
         ]);
     }
-    function removeItem(i: number) {
+    async function removeItem(i: number) {
         const item = form.data.items[i];
 
         if (
             (item.catalog_id || item.free_name) &&
-            !window.confirm('この項目を削除しますか？')
+            !(await confirm({
+                title: 'この項目を削除しますか？',
+                description: 'この項目の入力内容が削除されます。',
+                confirmLabel: '削除する',
+                variant: 'destructive',
+            }))
         ) {
             return;
         }
@@ -345,6 +375,9 @@ export default function QuotationForm({
                                     error={errors.client_name}
                                 >
                                     <Input
+                                        aria-invalid={Boolean(
+                                            errors.client_name,
+                                        )}
                                         value={form.data.client_name ?? ''}
                                         maxLength={120}
                                         placeholder="会社名（御中は自動付与）"
@@ -362,6 +395,9 @@ export default function QuotationForm({
                                     error={errors.project_name}
                                 >
                                     <Input
+                                        aria-invalid={Boolean(
+                                            errors.project_name,
+                                        )}
                                         value={form.data.project_name ?? ''}
                                         maxLength={120}
                                         onChange={(e) =>
@@ -414,6 +450,9 @@ export default function QuotationForm({
                                     error={errors.person_in_charge}
                                 >
                                     <Input
+                                        aria-invalid={Boolean(
+                                            errors.person_in_charge,
+                                        )}
                                         value={form.data.person_in_charge ?? ''}
                                         maxLength={80}
                                         onChange={(e) =>
@@ -431,6 +470,7 @@ export default function QuotationForm({
                                 >
                                     <Input
                                         type="date"
+                                        aria-invalid={Boolean(errors.issued_on)}
                                         value={form.data.issued_on}
                                         onChange={(e) =>
                                             form.setData(
@@ -954,15 +994,19 @@ export default function QuotationForm({
                             <div className="grid gap-2">
                                 <Button
                                     type="submit"
-                                    disabled={form.processing || !canIssue}
+                                    disabled={
+                                        form.processing || !canSaveOrPreview
+                                    }
                                 >
                                     <Save className="size-4" />
-                                    {form.processing ? '保存中…' : '見積を発行'}
+                                    {form.processing ? '保存中…' : saveLabel}
                                 </Button>
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    disabled={form.processing || !canIssue}
+                                    disabled={
+                                        form.processing || !canSaveOrPreview
+                                    }
                                     onClick={() =>
                                         setPdfInput(structuredClone(form.data))
                                     }
@@ -973,7 +1017,9 @@ export default function QuotationForm({
                             </div>
                             <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
                                 <FileText className="mt-0.5 size-4 shrink-0" />
-                                必要事項を入力するとPDFを確認できます。「見積を発行」で保存し、一覧からダウンロードできます。
+                                必要事項を入力するとPDFを確認できます。「
+                                {saveLabel}
+                                」で保存し、一覧からダウンロードできます。
                             </p>
                         </div>
                         <InternalPricingCard
@@ -992,6 +1038,7 @@ export default function QuotationForm({
                     </aside>
                 </div>
             </form>
+            {dialog}
             {pdfInput && (
                 <PdfPreview
                     input={pdfInput}
